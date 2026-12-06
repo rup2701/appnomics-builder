@@ -376,6 +376,22 @@ export default function BuilderWorkspace({ projectId, initial, homeHref, title, 
       if (localStorage.getItem("builder-chat-expanded") === "1") setExpanded(true);
     } catch {}
   }, []);
+  /** Website projects: the chat folds to a thin strip on the left so the site takes the width. Remembered per project, per viewer. */
+  const [collapsed, setCollapsed] = useState(false);
+  const collapseKey = `builder-chat-collapsed:${projectId}`;
+  useEffect(() => {
+    try {
+      if (localStorage.getItem(collapseKey) === "1") setCollapsed(true);
+    } catch {}
+  }, [collapseKey]);
+  function toggleCollapsed() {
+    setCollapsed((v) => {
+      try {
+        localStorage.setItem(collapseKey, v ? "0" : "1");
+      } catch {}
+      return !v;
+    });
+  }
   function toggleExpanded() {
     setExpanded((v) => {
       try {
@@ -761,7 +777,23 @@ export default function BuilderWorkspace({ projectId, initial, homeHref, title, 
         ))}
       </div>
 
-      <div className={`grid min-h-0 flex-1 gap-3 px-3 pb-3 ${expanded ? "lg:grid-cols-[minmax(0,3fr)_minmax(0,1fr)]" : "lg:grid-cols-[minmax(340px,430px)_minmax(0,1fr)]"}`}>
+      <div className={`grid min-h-0 flex-1 gap-3 px-3 pb-3 ${site && collapsed ? "lg:grid-cols-[2.75rem_minmax(0,1fr)]" : expanded ? "lg:grid-cols-[minmax(0,3fr)_minmax(0,1fr)]" : "lg:grid-cols-[minmax(340px,430px)_minmax(0,1fr)]"}`}>
+        {/* The folded chat on wide screens: a thin strip that brings it back. On phones the Chat and Preview tabs work as before. */}
+        {site && collapsed && (
+          <button
+            type="button"
+            onClick={toggleCollapsed}
+            aria-label={`Show the chat with ${AGENT_NAME}`}
+            title={`Show the chat with ${AGENT_NAME}`}
+            className={`hidden min-h-0 flex-col items-center gap-3 rounded-3xl border border-foreground/10 bg-white py-3 text-foreground/72 hover:text-foreground lg:order-first lg:flex ${focusRing}`}
+            data-testid="chat-rail"
+          >
+            <svg viewBox="0 0 24 24" className="h-4 w-4" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+              <path d="M9 6l6 6-6 6" />
+            </svg>
+            <span className="text-xs [writing-mode:vertical-rl]">Chat with {AGENT_NAME}</span>
+          </button>
+        )}
         {site ? (
           <SitePane st={st} projectId={projectId} busy={busy} visible={pane === "preview"} onBuild={startBuild} starting={starting} admin={admin} />
         ) : (
@@ -838,9 +870,24 @@ export default function BuilderWorkspace({ projectId, initial, homeHref, title, 
         )}
 
         {/* Chat: first on wide screens (Scout on the left, the preview on the right); one pane at a time on phones. */}
-        <section aria-label="Chat" className={`${pane === "chat" ? "flex" : "hidden"} min-h-0 flex-col lg:order-first overflow-hidden rounded-3xl border border-foreground/10 bg-white lg:flex`}>
+        <section aria-label="Chat" className={`${pane === "chat" ? "flex" : "hidden"} min-h-0 flex-col lg:order-first overflow-hidden rounded-3xl border border-foreground/10 bg-white ${site && collapsed ? "lg:hidden" : "lg:flex"}`}>
           <div className="hidden items-center justify-between border-b border-foreground/10 px-4 py-2 lg:flex">
             <p className="text-sm text-foreground/72">Chat with {AGENT_NAME}</p>
+            <div className="flex items-center gap-1">
+            {site && (
+              <button
+                type="button"
+                onClick={toggleCollapsed}
+                aria-label="Hide the chat, so the site takes the full width"
+                title="Hide the chat"
+                className={`grid h-8 w-8 place-items-center rounded-lg text-foreground/72 hover:bg-foreground/[0.06] hover:text-foreground ${focusRing}`}
+                data-testid="chat-collapse"
+              >
+                <svg viewBox="0 0 24 24" className="h-4 w-4" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                  <path d="M15 6l-6 6 6 6" />
+                </svg>
+              </button>
+            )}
             <button
               type="button"
               onClick={toggleExpanded}
@@ -853,6 +900,7 @@ export default function BuilderWorkspace({ projectId, initial, homeHref, title, 
                 <path d={expanded ? "M4 14h6v6M20 10h-6V4M14 10l7-7M3 21l7-7" : "M15 3h6v6M9 21H3v-6M21 3l-7 7M3 21l7-7"} />
               </svg>
             </button>
+            </div>
           </div>
           <div ref={logRef} role="log" aria-live="polite" className="min-h-0 flex-1 overflow-y-auto p-4">
             <div className={`space-y-4 ${column}`}>
