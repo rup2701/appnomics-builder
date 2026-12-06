@@ -85,8 +85,8 @@ export default function SitePane({ st, projectId, busy, visible, onBuild, starti
           <div role="group" aria-label="Pane" className="inline-flex rounded-full bg-foreground/[0.06] p-0.5">
             {([
               ["build", "Build", PANE_ICONS.build],
-              ...(liveUrl ? ([["live", "Live site", PANE_ICONS.live]] as const) : []),
               ...(admin ? ([["tiles", "Visual design", PANE_ICONS.tiles]] as const) : []),
+              ...(liveUrl ? ([["live", "Live site", PANE_ICONS.live]] as const) : []),
             ] as const).map(([v, label, icon]) => (
               <button
                 key={v}
