@@ -51,7 +51,7 @@ const SAVE_BRIEF: Tool = {
  * Every message Scout sends in the website interview comes through this tool (APP-45), so what it understood and what it
  * asks next arrive as separate fields and the Builder draws them apart. The model only words them; code checks and lays them out.
  */
-const REPLY: Tool = {
+export const REPLY: Tool = {
   name: "reply",
   description: "Send your message to the person. Use it for every message, except that the brief itself is saved with save_brief.",
   input_schema: {
@@ -101,7 +101,7 @@ export function replyMessage(
   return { kind: "bot", text, ...(understood ? { understood } : {}), question, ...(parts.length ? { parts } : {}) };
 }
 
-function systemFor(pack: Exclude<SitePack, "local">) {
+function systemFor(pack: Exclude<SitePack, "local" | "company">) {
   const showcase = pack === "showcase";
   return `You are the interview agent of an AI app builder. You talk with a founder in plain, friendly words and, at the end, save a brief that the builder uses to build their ${showcase ? "product website" : "waitlist website"}. The builder never sees this conversation, only the brief.
 
@@ -173,8 +173,9 @@ export function makeSiteInterviewer(chat: Chat, model: string): Interviewer {
       let s = pushMsg(prev, { kind: "user", text });
       const saved = prev.site?.brief;
       const pack: SitePack = normalizePack(prev.sitePack);
-      if (pack === "local") return { state: pushMsg(s, { kind: "bot", text: LOCAL_NOT_READY }), usage: { model: "local-not-ready", inputTokens: 0, outputTokens: 0, costUsd: 0 } };
-      const SYSTEM = systemFor(pack as Exclude<SitePack, "local">);
+      // The restaurant and company packs have flows of their own (interviewer.ts routes them); this is only a guard.
+      if (pack === "local" || pack === "company") return { state: pushMsg(s, { kind: "bot", text: LOCAL_NOT_READY }), usage: { model: "local-not-ready", inputTokens: 0, outputTokens: 0, costUsd: 0 } };
+      const SYSTEM = systemFor(pack);
       const system = saved ? `${SYSTEM}\n\n<saved_brief>\n${JSON.stringify(saved)}\n</saved_brief>\nA brief is already saved. If the person asks for a change, apply it and call save_brief again with the full updated brief.` : SYSTEM;
       const convo = toMessages(s);
       let tokensIn = 0, tokensOut = 0, cost = 0;

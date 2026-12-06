@@ -58,6 +58,10 @@ export function importToBrief(base: Brief, r: ImportResult, consent: Consent): {
       size: w.size ?? null,
       price_minor: minor,
       status: w.status ?? null,
+      // A print is its own work, priced by its options (the base brief's prints note); it names the original it comes from when the site has one.
+      ...(w.kind ? { kind: w.kind } : {}),
+      ...(w.kind === "print" && r.catalog.some((o) => o.kind === "original" && o.title.toLowerCase() === w.title.toLowerCase()) ? { print_of: w.title } : {}),
+      ...(w.priceFrom ? { price_from: true } : {}),
       // Pictures come later: until then the work shows the neutral placeholder. The address is kept so the picture step can use it.
       image: null,
       image_source: w.image ?? null,
@@ -82,8 +86,11 @@ export function importToBrief(base: Brief, r: ImportResult, consent: Consent): {
     mode: "provided",
     note: "These are the owner's real works, copied from their website. They are not samples and must not be labelled as samples. A work with no status or no price is shown without a buy button until the owner sets them.",
     works,
+    ...(r.catalog.some((w) => w.kind === "print")
+      ? { prints_found: "The site sells prints. A work with kind print is a print, listed on the site's prints page; print_of names the original it comes from. A price with price_from true is the site's starting price (from $50.00): the size and paper options and their prices are the owner's to set, so none are made up." }
+      : {}),
   };
-  brief.categories = ["Original work"];
+  brief.categories = r.catalog.some((w) => w.kind === "print") ? ["Original work", "Prints"] : ["Original work"];
   brief.series = { note: "No series were found on the site. The owner can add series later.", sample_series: [] };
   brief.imagery = {
     source: "imported_from_owner_site",
@@ -95,6 +102,8 @@ export function importToBrief(base: Brief, r: ImportResult, consent: Consent): {
   brief.content = {
     tagline: r.tagline ?? null,
     about: r.about ?? null,
+    // The About page's own pictures, by address on the owner's site. Like the works, they are added by the picture step, not fetched by the build.
+    about_images: (r.aboutImages ?? []).map((i) => ({ image: null, image_source: i.src, alt: i.alt || null })),
     contact: { phone: r.phone ?? null, email: r.email ?? null, address: r.address ?? null, socials: r.socials },
     newsletter: r.signup,
     sections: r.extras.map((e) => ({ title: e.title, text: e.body })),
@@ -119,6 +128,11 @@ export function importToBrief(base: Brief, r: ImportResult, consent: Consent): {
   for (const k of ["pages", "look"]) brief[k] = swap(brief[k]);
   // Sold works keep their price on screen.
   const pg = (brief.pages ?? {}) as Record<string, unknown>;
+  // The About page is the owner's own words and pictures, not the sample's description of one.
+  pg.about = r.about
+    ? "The About page shows the owner's about text from content.about, word for word and in full: do not shorten, reword or add to it. Its pictures are the ones in content.about_images (from the owner's own About page), shown as the neutral placeholder until the picture step adds them. It shows the email and social links from content.contact. Owner editable."
+    : "A page for the artist's statement, a short bio and a portrait. The owner's site gave none, so each shows a clear placeholder that the owner fills in from the owner area; nothing is written for them. Owner editable.";
+  brief.pages = pg;
   if (typeof pg.work_index === "string") pg.work_index = pg.work_index.replace("or 'Sold'", "or 'Sold' with its list price");
   if (typeof pg.work_page === "string") pg.work_page = pg.work_page.replace("it shows the status instead and no buy button", "it shows the status, and the list price for a Sold work, and no buy button");
   // Real links and real wording, not the sample's placeholders.

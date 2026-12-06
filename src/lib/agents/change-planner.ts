@@ -17,10 +17,19 @@ export const ChangePlan = z.object({
   size: z.enum(["small", "substantial"]).optional(),
   /** The full instruction for the agent. Missing when the request cannot be done as a change to the public page. */
   instruction: z.string().trim().min(10).max(3000).optional(),
+  /**
+   * A design change only: Scout's honest take, as a designer would give it. Whether it fits this page, given what is
+   * already there, and how the plan makes it work. Never a refusal: a risky idea is shaped, not turned down.
+   */
+  take: z.string().trim().min(10).max(500).optional(),
+  /** A design change only: two to four settings the owner can ask to turn up or down after the preview, each with its value. */
+  dials: z.array(z.string().trim().min(3).max(120)).min(1).max(4).optional(),
   /** A short plain answer when the owner asked a question and did not ask for a change. Nothing is changed. */
   answer: z.string().trim().min(5).max(800).optional(),
   /** A plain sentence for the owner when the request is not something this can do. */
   decline: z.string().trim().min(5).max(500).optional(),
+  /** With a decline because the Builder cannot do it yet (not because it is already live): the missing feature in a few words. Code files it as a request. */
+  missing: z.string().trim().min(3).max(120).optional(),
 });
 export type ChangePlanT = z.infer<typeof ChangePlan>;
 
@@ -34,15 +43,20 @@ const TOOL: Tool = {
       changes: { type: "array", items: { type: "string" }, description: "One to four concrete results the owner will see, in plain words. State every choice you made for them, with the value." },
       size: { type: "string", enum: ["small", "substantial"], description: "small = only the text and figures shown on the page change (words, numbers, prices, labels, sentences), in as many places as they appear, including rounding or recalculating figures and updating every place that quotes them. substantial = anything that changes design, layout, spacing, color or behavior, or adds or removes a section. Only when you cannot tell which, substantial." },
       instruction: { type: "string", description: "One paragraph for the developer who makes the change: what to change, where, and the key values. At most 120 words. A long request is attached to it word for word, so do not copy it out in full." },
+      take: { type: "string", description: "Only for a substantial (design, layout, look or behavior) change. One to three plain sentences, as an experienced designer talking to the owner: whether it suits this page given what is already on it, any caution, and how this plan makes it work. Start with the owner's idea in a positive way. Never say no to something that can be done: shape it instead. Leave out for small wording changes." },
+      dials: { type: "array", items: { type: "string" }, description: "Only for a substantial change. Two to four settings the owner can ask to turn up or down after seeing the preview, each as 'Name: value' in plain words, for example 'How faint the lines are: very faint' or 'Speed: a slow drift'. Leave out for small wording changes." },
       answer: { type: "string", description: "Only when the owner asked a question and did not ask for a change. One to four plain sentences that answer it. Nothing is changed." },
       decline: { type: "string", description: "Only when the request cannot be done as a change to the public page. One plain sentence." },
+      missing: { type: "string", description: "Only with decline, when the request needs something this builder cannot do yet (not when it is already live): the missing feature in a few plain words, for example 'member sign-in' or 'online payments for plans'." },
     },
   },
 };
 
 const SYSTEM = (siteName: string, sections: string[], applied: string[], content: string, packNote: string) => `You help the owner of a website called "${siteName}" ask for changes to its public page. You rewrite their request so they can check it at a glance, and so the developer who makes the change gets a clear instruction. Always call the plan_change tool.
 
-The page has these sections, top to bottom: ${sections.join("; ")}.
+${sections.length ? `The page has these sections, top to bottom: ${sections.join("; ")}.
+
+When the owner names a section by its heading or its words, the change is to that section and only that one. Name it by its heading in the plan. Never say it is another section (never call a section "the closing call to action" unless the list says so). If what they ask does not match what the list says about that section (they ask to take the accent color off a section that is not on the accent color), plan the change for the section they named and say plainly in "take" what the list shows, so they can check.` : "The page's sections are not known here. Go by the owner's own words for which section they mean, name it as they did, and never assume a section from a usual page layout."}
 ${packNote ? `\n${packNote}\n` : ""}
 ${content ? `What the page said when it was built, from the brief (it may be a little behind later changes):\n${content}\n\n` : ""}${applied.length ? `Changes already made and live on this site, newest last:\n${applied.map((a) => `- ${a}`).join("\n")}\n` : "No changes have been made through this chat yet.\n"}
 Rules:
@@ -60,9 +74,10 @@ Rules:
 - When a line of "changes" is about content shown above (a price, a headline, a plan name), use the real values from it, for example "Starter yearly price: $470.40 becomes $470". Work out amounts from the page content and the owner's rule. Never invent values, numbers or names that are in neither the request nor the page content above. If you cannot tell the real value, describe the change in words.
 - Never invent proof or content: no new numbers, prices, names, logos, quotes or claims. If the owner gives such content, use it exactly.
 - The owner can attach pictures. When the request says pictures are attached, they are already saved as files on the site and the developer can use them, so never decline, never ask for the file again and never say you cannot see or use it. Plan where the picture goes (for a hero picture: the right side of the top section, in a frame) and say in "changes" that the attached picture is used as given.
-- Only the public page can change here. If the request is about the owner's sign-in or sign-ups, the database, payments or anything outside the page, set "decline" to one plain sentence and leave the rest out.
+- Only the public page can change here. If the request is about the owner's sign-in or sign-ups, the database, payments or anything outside the page, set "decline" to one kind, plain sentence that says this needs to be built and is not something you can change on the page yet (never just "no"), set "missing" to the feature in a few words, and leave the rest out. Do not set "missing" when declining because the change is already live.
 - Set "size" to small when only text and figures shown on the page change (words, numbers, prices, labels), however many places they appear in. A price rule such as "round the yearly prices down" or "update the FAQ text" is small. Design, layout, color, spacing, behavior, or a new or removed section is substantial. Use substantial only when you cannot tell which.
-- "title" is at most eight plain words. Each line of "changes" is one result in plain words, at most 25 words. No code terms the owner did not use.`;
+- "title" is at most eight plain words. Each line of "changes" is one result in plain words, at most 25 words. No code terms the owner did not use.
+- For a substantial change, also write "take" and "dials", as a designer who knows this page would. In "take", react to the idea first and kindly, then use what you know about the page (its sections, its content, the changes already live) to say whether it fits and what to watch for, and how your plan handles it. For example: "Nice idea. The hero already has a moving headline and a spinning cube, so I'll keep the graph faint and slow so it sits behind them." A caution always comes with the way around it: never turn a doable design idea down, and never ask the owner a question. "dials" are the two to four things the owner is most likely to want to adjust after the preview, with the value you chose. Leave both out for small wording changes, answers and declines.`;
 
 const SECTION_NAMES: Record<string, string> = {
   hero: "the hero at the top (headline, button and product image)",
@@ -139,17 +154,49 @@ export function packNoteOf(brief: Record<string, unknown> | null | undefined): s
   ].filter(Boolean).join("\n");
 }
 
-/** The page's sections, in the brief's order, in plain words. */
+const kindOf = (brief: Record<string, unknown> | null | undefined) => (brief?.site as { kind?: unknown } | undefined)?.kind;
+const isCompanyBrief = (brief: Record<string, unknown> | null | undefined) => kindOf(brief) === "company";
+
+type CompanyBriefLike = {
+  content?: {
+    intro?: { heading?: string | null };
+    sections?: { heading?: string; from?: string; text?: string[]; items?: { name?: string }[] }[];
+    contact?: { heading?: string | null };
+  };
+};
+
+/**
+ * The page's sections in plain words, from the brief, for when the live page cannot be read. A company site is built freely
+ * from its content, so its brief gives the headings in the content's order (the built order may differ). Only a waitlist
+ * page has the fixed default layout; any other site with nothing to go by gets no list, never a made-up one.
+ */
 export function sectionsOf(brief: Record<string, unknown> | null | undefined): string[] {
   if (isLocalBrief(brief)) return localPage(brief!).shown;
+  if (isCompanyBrief(brief)) {
+    const c = (brief as CompanyBriefLike).content ?? {};
+    const home = (c.sections ?? []).filter((s) => !s.from || s.from === "/");
+    return [
+      c.intro?.heading ? `"${c.intro.heading}" (the opening)` : "the opening (hero)",
+      ...home.map((s) => `"${s.heading}"`),
+      ...(c.contact?.heading ? [`"${c.contact.heading}" (contact)`] : []),
+      "the footer",
+    ];
+  }
   const blocks = Array.isArray(brief?.blocks) ? (brief!.blocks as { type?: unknown }[]) : [];
   const names = blocks.map((b) => (typeof b?.type === "string" ? SECTION_NAMES[b.type] : undefined)).filter((x): x is string => Boolean(x));
-  return names.length ? names : ["the hero", "the product preview", "How it works", "Pricing", "the closing call to action", "the footer"];
+  if (names.length) return names;
+  return kindOf(brief) ? [] : ["the hero", "the product preview", "How it works", "Pricing", "the closing call to action", "the footer"];
 }
 
 /** The page's words, from the brief, as short text for the planner: enough to quote real values, never the whole brief. */
 export function pageContentOf(brief: Record<string, unknown> | null | undefined, max = 3500): string {
   if (isLocalBrief(brief)) return localContent(brief!).slice(0, max);
+  if (isCompanyBrief(brief)) {
+    // Each section's heading, its page, its first line and its card names: enough to recognise a section by what it says.
+    const c = (brief as CompanyBriefLike).content ?? {};
+    const text = (c.sections ?? []).map((s) => `${s.from ?? "/"} "${s.heading}": ${(s.text?.[0] ?? "").slice(0, 140)}${s.items?.length ? ` [cards: ${s.items.map((i) => i.name).join(", ").slice(0, 160)}]` : ""}`).join("\n");
+    return text.length > max ? text.slice(0, max) + " …" : text;
+  }
   const blocks = Array.isArray(brief?.blocks) ? (brief!.blocks as Record<string, unknown>[]) : [];
   const text = blocks.map((b) => JSON.stringify(b)).join("\n");
   return text.length > max ? text.slice(0, max) + " …" : text;
@@ -178,10 +225,15 @@ export async function planChange(
     const p = parsed.data;
     // A plan is usable only if it answers, declines, or has a title, results and an instruction together.
     if (p.answer) return { plan: { answer: p.answer }, usage: r.usage };
-    if (p.decline) return { plan: { decline: p.decline }, usage: r.usage };
+    if (p.decline) return { plan: { decline: p.decline, ...(p.missing ? { missing: p.missing } : {}) }, usage: r.usage };
     if (!p.title || !p.changes?.length || !p.instruction) {
       console.error("change planner: reply is missing a title, results or instruction");
       return { plan: null, usage: r.usage };
+    }
+    // The take and the dials belong to design changes only: code keeps them for a substantial change and drops them otherwise.
+    if (p.size === "small") {
+      const { take: _take, dials: _dials, ...rest } = p;
+      return { plan: rest, usage: r.usage };
     }
     return { plan: p, usage: r.usage };
   } catch (e) {

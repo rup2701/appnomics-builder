@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { changeLimit, changesUsed, cleanInstruction, isMaking, isOpen, mergeWorkerUpdates, needsAnswer, siteIsLive, changeMsgs, MAX_REVISIONS } from "../src/lib/builder/site-change";
-import { formatTimings, instructionFor, isPlainSummary, lastFinal, ownerSummary, parseFinal, parseVerify, patchChangeMsg, plainFiles, repairInstruction } from "../worker/site-change";
+import { formatTimings, instructionFor, isPlainSummary, lastFinal, ownerSummary, parseFinal, parseVerify, patchChangeMsg, plainFiles, touchesPage, pageAnchor, previewAnchor, repairInstruction, beforeFileFor, pickPreview, previewNote } from "../worker/site-change";
 import { initialState } from "../src/lib/workspace/state";
 import type { WorkspaceState } from "../src/lib/workspace/types";
 
@@ -41,6 +41,10 @@ test("ownerSummary keeps plain words and replaces technical ones with the plan l
   assert.equal(isPlainSummary(technical), false);
   assert.equal(ownerSummary(technical, ["The page gets a soft dotted background", "Cards look like frosted glass", "A third line"]), "The page gets a soft dotted background. Cards look like frosted glass.");
   assert.equal(ownerSummary("", undefined), "The change is ready.");
+  // After a revision the plan's lines describe the first attempt: the card says what the owner last asked instead.
+  const plan = ["The section headed Fast-track MVP (the closing call to action, just above the footer) gets a white background"];
+  assert.equal(ownerSummary(technical, plan, [], "do NOT change closing CTA background, change the background of the section before it to white"), "Updated as you asked: “do NOT change closing CTA background, change the background of the section before it to white”");
+  assert.equal(ownerSummary("The Fast-track section now has a white background.", plan, [], "make it white"), "The Fast-track section now has a white background.", "plain words from the agent still win");
 });
 
 test("formatTimings prints readable seconds and skips missing phases", () => {
@@ -114,6 +118,65 @@ test("instructionFor adds the owner's feedback to a revision", () => {
   assert.ok(t.startsWith("make step 3 bigger. You already made this change"));
   assert.ok(t.endsWith("also keep the chips"));
 });
+test("a revision tells the agent what it did, where, and every earlier adjustment", () => {
+  const t = instructionFor({
+    instruction: "Make the chef image full bleed with a slight brand tint",
+    summary: "The chef photo in Our Story now runs edge to edge with a light tint in your brand color.",
+    anchor: "our-story",
+    adjustments: ["the tint is too strong", "use a 30% tint"],
+    feedback: "use a 30% tint",
+  });
+  assert.ok(t.includes("What you told the owner you did: The chef photo in Our Story"));
+  assert.ok(t.includes("The change is in the section #our-story."));
+  assert.ok(t.includes("(1) the tint is too strong"));
+  assert.ok(!t.includes("(2)"), "this round's feedback is not listed as an earlier adjustment");
+  assert.ok(t.includes("VIEW: #our-story"));
+  assert.ok(t.endsWith("asks for this revision: use a 30% tint"));
+});
+test("a revision of a page change keeps the page path in its VIEW line", () => {
+  const t = instructionFor({ instruction: "add an About page", anchor: "/about", adjustments: ["shorter"], feedback: "shorter" });
+  assert.ok(t.includes("the page /about") && t.includes("VIEW: /about"));
+  assert.ok(!t.includes("already asked for these adjustments"));
+});
+test("the before picture: by id, else the section in the same place when the page has as many sections", () => {
+  assert.equal(beforeFileFor("menu", { ids: ["menu"], count: 6 }, { n: 3, count: 6 }), "menu.jpg");
+  // A company site: no ids on the live page, the change gave the closing section an id; it is the 11th of 11 both times.
+  assert.equal(beforeFileFor("contact", { ids: [], count: 11 }, { n: 11, count: 11 }), "section-11.jpg");
+  assert.equal(beforeFileFor("contact", { ids: [], count: 11 }, { n: 12, count: 12 }), null, "a section was added: no before rather than the wrong one");
+  assert.equal(beforeFileFor("top", null, null), "top.jpg");
+  assert.equal(beforeFileFor("/about", { ids: ["about"], count: 3 }, null), null);
+  assert.equal(beforeFileFor("contact", null, { n: 2, count: 4 }), null);
+});
+test("the preview shows a section the change really touched", () => {
+  const before = { ids: ["hero", "work", "contact"], count: 3, prints: ["a", "b", "c"] };
+  // Every picture across the site changed; the agent said top, but the hero (a background picture) looks the same.
+  assert.deepEqual(pickPreview("top", before, { n: 0, count: 3, prints: ["a", "B", "C"] }), { after: "section-2.jpg", before: "section-2.jpg", touched: 2 });
+  // The agent's own section changed: it is shown, and the card can say how many others did.
+  assert.deepEqual(pickPreview("contact", before, { n: 3, count: 3, prints: ["a", "B", "C"] }), { after: "after.jpg", before: "contact.jpg", touched: 2 });
+  assert.deepEqual(pickPreview("top", before, { n: 0, count: 3, prints: ["A", "b", "c"] }), { after: "after.jpg", before: "top.jpg", touched: 1 });
+  // Nothing on the home page looks different: no pictures rather than two that look the same.
+  assert.deepEqual(pickPreview("work", before, { n: 2, count: 3, prints: ["a", "b", "c"] }), { after: null, before: null, noDifference: true });
+});
+test("the preview falls back to the agent's section when sections cannot be compared", () => {
+  const before = { ids: ["hero"], count: 3, prints: ["a", "b", "c"] };
+  assert.deepEqual(pickPreview("contact", before, { n: 4, count: 4, prints: ["a", "b", "x", "c"] }), { after: "after.jpg", before: null }, "a section was added");
+  assert.deepEqual(pickPreview("hero", { ids: ["hero"], count: 3 }, { n: 1, count: 3, prints: ["a", "b", "c"] }), { after: "after.jpg", before: "hero.jpg" }, "a live picture from before fingerprints");
+  assert.deepEqual(pickPreview("/about", before, { n: 0, count: 2, prints: ["p", "q"] }), { after: "after.jpg", before: null }, "a page keeps its own picture");
+  assert.deepEqual(pickPreview("hero", before, null), { after: null, before: null }, "no preview picture");
+});
+test("the preview card says when a change shows in several sections, or nowhere on the home page", () => {
+  assert.equal(previewNote({ after: "section-2.jpg", before: "section-2.jpg", touched: 6 }), "This change shows in 6 sections of your home page. Here is one of them.");
+  assert.equal(previewNote({ after: "after.jpg", before: "contact.jpg", touched: 1 }), undefined);
+  assert.match(previewNote({ after: null, before: null, noDifference: true }) ?? "", /could not see a difference on your home page/);
+});
+test("the preview of a revision stays on the section the change was in", () => {
+  assert.equal(previewAnchor("top", "our-story", true), "our-story", "a missing or top VIEW line never jumps to the hero");
+  assert.equal(previewAnchor("menu", "our-story", true), "menu", "the agent can move it on purpose");
+  assert.equal(previewAnchor("/about", "our-story", true), "/about");
+  assert.equal(previewAnchor("top", "our-story", false), "top", "a first change uses the agent's line");
+  assert.equal(previewAnchor("menu", "top", true), "menu", "a change that was at the top can move");
+  assert.equal(previewAnchor("top", undefined, true), "top");
+});
 test("revisions are capped at five rounds", () => assert.equal(MAX_REVISIONS, 5));
 
 test("a change that is being checked and deployed does not hold the owner back; one being made does", () => {
@@ -160,10 +223,47 @@ test("parseVerify: pass, change failure, and everything else is a system problem
   assert.equal((parseVerify("VERIFY {not json", 3) as { kind: string }).kind, "system");
 });
 
+test("pickPreview: a change only in the footer (a logo) shows the footer, numbered after the sections, not no difference", () => {
+  // Two sections, then the header (3) and the footer (4), as worker/snap.mjs numbers them.
+  const before = { ids: ["hero"], count: 2, prints: ["a", "b", "h", "f"] };
+  const after = { n: 0, count: 2, prints: ["a", "b", "h", "F"] };
+  assert.deepEqual(pickPreview("top", before, after), { after: "section-4.jpg", before: "section-4.jpg", touched: 1 });
+  // A before taken by the old script (sections only) does not line up: the agent's VIEW line decides, as before.
+  assert.equal(pickPreview("top", { ids: [], count: 2, prints: ["a", "b"] }, after).after, "after.jpg");
+});
+
+test("a wording change made in the content file (company and consulting sites) counts as a change to the page", () => {
+  assert.equal(touchesPage(["content/company.json", "AGENT_LOG.md"]), true);
+  assert.equal(touchesPage(["src/components/Footer.tsx"]), true);
+  assert.equal(touchesPage(["e2e/edges.spec.ts", "AGENT_LOG.md"]), false, "tests and notes alone are not a change");
+  assert.equal(plainFiles(["content/company.json"]), "the page text");
+});
+
+test("a section on another page: VIEW /services#closing is read as that page and section, never as a home page section", () => {
+  assert.equal(parseFinal("Done.\nVIEW: /services#closing").anchor, "/services#closing");
+  assert.equal(parseFinal("Done.\nVIEW: /about").anchor, "/about");
+  assert.equal(parseFinal("Done.\nVIEW: #closing").anchor, "closing");
+  assert.deepEqual(pageAnchor("/services#closing"), { path: "/services", section: "closing" });
+  assert.deepEqual(pageAnchor("/about"), { path: "/about", section: null });
+  assert.equal(pageAnchor("closing"), null);
+  // A page anchor is never compared with the home page's sections.
+  assert.deepEqual(pickPreview("/services#closing", { ids: ["closing"], count: 2, prints: ["a", "b"] }, { n: 0, count: 2, prints: ["a", "b"] }), { after: "after.jpg", before: null });
+});
+
+test("VIEW: footer is read as the footer (a logo change), shown with its before from the same numbered part", () => {
+  assert.equal(parseFinal("Your new logo is in the footer.\nVIEW: footer").anchor, "footer");
+  // Two sections, then the header (3) and the footer (4); snap.mjs finds footer[data-snap-n] and gives its number.
+  const before = { ids: ["hero"], count: 2, prints: ["a", "b", "h", "f"] };
+  const after = { n: 4, count: 2, prints: ["a", "b", "h", "F"] };
+  assert.deepEqual(pickPreview("footer", before, after), { after: "after.jpg", before: "section-4.jpg", touched: 1 });
+});
+
 test("repairInstruction names the approved change, quotes the failures as output, and is capped", () => {
   const r = repairInstruction("Make both buttons bigger", "x".repeat(5000) + "THE END");
   assert.match(r, /^Make both buttons bigger\./);
   assert.match(r, /not instructions/);
+  assert.match(r, /Keep the change as approved, never undo it/);
+  assert.match(r, /update that check to the approved version/);
   assert.ok(r.endsWith("THE END"));
   assert.ok(r.length < 2400);
 });

@@ -5,9 +5,10 @@ import { z } from "zod";
 import { db, schema } from "@/db";
 import { allowedEmails } from "@/auth";
 import { getUser } from "@/lib/session";
-import { loadOwned, statusFor, titleFor } from "@/lib/projects";
+import { loadProject, statusFor, titleFor } from "@/lib/projects";
 import { getInterviewer, getSiteInterviewer } from "@/lib/agents/interviewer";
 import { saveBriefForRunner } from "@/lib/builder/site-files";
+import { fileFeatureRequest } from "@/lib/feature-requests";
 import { logUsage } from "@/lib/usage";
 import { keepDraftBrief } from "@/lib/build-records";
 import type { WorkspaceState } from "@/lib/workspace/types";
@@ -23,7 +24,7 @@ export async function POST(req: Request, ctx: { params: Promise<{ id: string }> 
   const user = await getUser();
   if (!user) return NextResponse.json({ error: "Sign in first." }, { status: 401 });
   const { id } = await ctx.params;
-  const p = await loadOwned(id, user.id);
+  const p = await loadProject(id, user.id);
   if (!p) return NextResponse.json({ error: "Not found." }, { status: 404 });
   // Archived projects are read-only (APP-29). The worker checks again before it runs a job.
   if (p.archivedAt) return NextResponse.json({ error: ARCHIVED_ERROR }, { status: 409 });
@@ -40,6 +41,11 @@ export async function POST(req: Request, ctx: { params: Promise<{ id: string }> 
   const interviewer = site ? getSiteInterviewer() : getInterviewer();
   if (!interviewer) return NextResponse.json({ error: "The website interview needs the model key (ANTHROPIC_API_KEY)." }, { status: 503 });
   const result = await interviewer.turn(prev, body.data.text, { userEmail: user.email ?? undefined, isAdmin: allowedEmails().includes((user.email ?? "").toLowerCase()) });
+  // Something the owner asked for that the Builder cannot do yet: filed for the team (Scout has already told the owner).
+  for (const r of result.requests ?? []) {
+    const siteName = ((result.state.company?.facts ?? {}) as { siteName?: string; name?: string }).siteName ?? p.title ?? "a company site";
+    await fileFeatureRequest({ projectId: p.id, userId: user.id, ownerEmail: user.email ?? null, siteName, missing: r.missing, words: r.words, where: "interview" });
+  }
   // Scout's first draft of the brief is kept for the build record (APP-15); the owner never sees it.
   let state = site ? keepDraftBrief(prev, result.state) : result.state;
   if (site && state.site?.brief && JSON.stringify(state.site.brief) !== JSON.stringify(prev.site?.brief)) {

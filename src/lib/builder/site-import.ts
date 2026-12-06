@@ -36,7 +36,11 @@ export function coerceMenu(input: unknown): NonNullable<ImportedSiteT["menu"]> {
 export const MAX_WORKS = 40;
 /** What a visitor is told about a work or product. Status is one of the words the store pack uses, and only when the page says it. */
 export const WORK_STATUSES = ["Available", "Sold", "Private collection", "Not for sale"] as const;
-export type Work = { image?: string; title: string; year?: string; medium?: string; size?: string; price?: string; status?: (typeof WORK_STATUSES)[number] };
+/**
+ * kind is set only when the site has a prints page: a work listed there is a print, a work listed elsewhere is an original.
+ * priceFrom: the page gives a starting price ("from $50.00"), because the print is priced by its size or paper.
+ */
+export type Work = { image?: string; title: string; year?: string; medium?: string; size?: string; price?: string; priceFrom?: boolean; status?: (typeof WORK_STATUSES)[number]; kind?: "original" | "print" };
 
 /** The works from the model's answer, trimmed to fit instead of rejected. */
 export function coerceCatalog(input: unknown): Work[] {
@@ -61,13 +65,44 @@ const MATERIAL = /\b(oil|acrylic|watercolou?r|gouache|ink|charcoal|pastel|graphi
 
 const PRICE = /(?:£|\$|€)\s?\d[\d,]*(?:\.\d{1,2})?/g;
 
+/** A page that lists prints (/fineartprints, /prints). */
+export const isPrintPage = (url: string) => { try { return /print/i.test(new URL(url).pathname); } catch { return false; } };
+
+/**
+ * Prints apart from originals, decided by code from where a title is listed. A title on a prints page and on another page is two works:
+ * the original and its print, which share a name but not a price. A title only on a prints page is a print. Sites with no prints page are left as they are.
+ */
+export function splitPrints(works: Work[], snap: SiteSnapshot): Work[] {
+  const printPages = snap.pages.filter((p) => isPrintPage(p.url));
+  if (!printPages.length) return works;
+  const otherPages = snap.pages.filter((p) => !isPrintPage(p.url));
+  const listed = (pages: SiteSnapshot["pages"], t: string) => pages.some((p) => p.text.split("\n").some((l) => { const k = norm(l); return k === t || k.startsWith(t + " "); }));
+  const out: Work[] = [];
+  const seen = new Set<string>();
+  for (const w of works) {
+    const t = norm(w.title);
+    if (seen.has(t)) continue;
+    seen.add(t);
+    const asPrint = listed(printPages, t);
+    // A print keeps only its title and picture: the original's year, medium and size are not the print's.
+    const print: Work = { title: w.title, kind: "print", ...(w.image ? { image: w.image } : {}) };
+    if (asPrint && listed(otherPages, t)) out.push({ ...w, kind: "original" }, print);
+    else if (asPrint) out.push(print);
+    else out.push({ ...w, kind: "original" });
+  }
+  return out.slice(0, MAX_WORKS);
+}
+
 /**
  * Prices and Sold marks read by code, not by the model, so the same page gives the same answer every run.
  * A work owns the lines from its title up to the next work's title. Exactly one price there is its price; the word Sold there is its status.
  * A model answer that disagrees with the page is replaced; a work with no price in its lines keeps what the model found only if the page has it.
+ * When the site has prints (kind is set), a print is read only from prints pages and an original only from the others, and a price must be in its own lines,
+ * so an original never takes the price of its print.
  */
 export function fillFromPage(works: Work[], snap: SiteSnapshot): Work[] {
-  const lines = snap.pages.flatMap((p) => p.text.split("\n")).map((l) => l.trim());
+  const entries = snap.pages.flatMap((p) => p.text.split("\n").map((l) => ({ line: l.trim(), print: isPrintPage(p.url) })));
+  const lines = entries.map((e) => e.line);
   const keys = lines.map(norm);
   const titles = works.map((w) => norm(w.title));
   // Lines where a work's title begins (the line may carry more after it, such as "Title - style  Price £900").
@@ -75,9 +110,9 @@ export function fillFromPage(works: Work[], snap: SiteSnapshot): Work[] {
   const allStarts = new Set(titles.flatMap(starts));
   return works.map((w, i) => {
     let best: { prices: string[]; window: string[]; before: string } | null = null;
-    for (const start of starts(titles[i])) {
+    for (const start of starts(titles[i]).filter((n) => !w.kind || entries[n].print === (w.kind === "print"))) {
       let end = start + 1;
-      while (end < lines.length && end < start + 8 && !allStarts.has(end)) end++;
+      while (end < lines.length && end < start + 8 && !allStarts.has(end) && entries[end].print === entries[start].print) end++;
       const window = lines.slice(start, end);
       const prices = [...new Set(window.flatMap((l) => l.match(PRICE) ?? []))];
       const before = start > 0 ? lines[start - 1] : "";
@@ -86,9 +121,14 @@ export function fillFromPage(works: Work[], snap: SiteSnapshot): Work[] {
       const bestScore = best ? (best.prices.length === 1 ? 2 : 0) + (best.window.some((l) => /add to cart|out of stock|sold/i.test(l)) ? 1 : 0) : -1;
       if (score > bestScore) best = { prices, window, before };
     }
-    if (!best) return w;
     const out: Work = { ...w };
-    if (best.prices.length === 1) out.price = best.prices[0].replace(/\s/g, "");
+    if (w.kind) { delete out.price; delete out.priceFrom; }
+    if (!best) return out;
+    if (best.prices.length === 1) {
+      out.price = best.prices[0].replace(/\s/g, "");
+      const at = best.window.find((l) => l.includes(best!.prices[0]));
+      if (at && /\bfrom\s*$/i.test(at.slice(0, at.indexOf(best.prices[0])))) out.priceFrom = true;
+    }
     const text = best.window.join(" ");
     const soldLabel = /^sold$/i.test(best.before) || /out of stock/i.test(text) || /(^|\s)sold(\s|$)/i.test(best.window.slice(1).join(" "));
     if (soldLabel) out.status = "Sold"; // a sold work keeps its list price, as galleries show it
@@ -153,11 +193,13 @@ export function groundCatalog(works: Work[], snap: SiteSnapshot): { kept: Work[]
   return { kept, dropped };
 }
 
+/** The owner's about text is copied whole, not summed up: an About page is usually one or two paragraphs. */
+export const MAX_ABOUT_CHARS = 2500;
 const Basics = z.object({
   name: z.string().trim().min(1).max(80).optional(),
   kind: z.string().trim().min(2).max(80).optional(),
   tagline: z.string().trim().min(3).max(160).optional(),
-  about: z.string().trim().min(10).max(900).optional(),
+  about: z.string().trim().min(10).max(MAX_ABOUT_CHARS).optional(),
   address: z.string().trim().min(5).max(200).optional(),
   phone: z.string().trim().min(5).max(40).optional(),
   email: z.string().trim().email().max(120).optional(),
@@ -181,6 +223,9 @@ export type ImportResult = ImportedSiteT & {
   signup: boolean;
   /** Links the home page offers and whether each was read. */
   linksSeen: SiteSnapshot["linksSeen"];
+  /** The page the about text is on, and the pictures that page has of its own (a portrait, the studio), chosen by code. */
+  aboutPage?: string;
+  aboutImages?: SiteSnapshot["images"];
   /** What was in the model's answer but could not be found on the pages, so it was left out. */
   dropped: string[];
   /** How much was read, and anything that went wrong on the way, so an empty result can be explained. */
@@ -200,7 +245,7 @@ const BASICS_TOOL: Tool = {
       name: { type: "string", description: "The business name as the site writes it." },
       kind: { type: "string", description: "What kind of business, in two to four words (for example: neighbourhood cafe)." },
       tagline: { type: "string", description: "A one-line description, in the site's own words if it has one." },
-      about: { type: "string", description: "Two or three sentences from the site's about text, shortened but not reworded into claims the site does not make." },
+      about: { type: "string", description: "The site's own about text (from its About, Story or Bio page, or the home page if that is where it is), copied word for word and in full, up to about 2000 characters. Do not shorten, reword, correct or add to it. Leave out contact lines, links and menu words. Leave it out if the site has no about text." },
       address: { type: "string", description: "Street address as written on the site." },
       phone: { type: "string" },
       email: { type: "string" },
@@ -296,6 +341,14 @@ export function groundCheck(draft: ImportedSiteT, snap: SiteSnapshot): { site: I
   const out: ImportedSiteT = { ...draft };
 
   if (out.name && !has(out.name)) { dropped.push("name"); delete out.name; }
+  if (out.about) {
+    // Word for word: each sentence must be on a page. A sentence the model reworded or added is left out; mostly missing means none is kept.
+    const sentences = out.about.split(/(?<=[.!?])\s+/).map((s) => s.trim()).filter(Boolean);
+    const found = sentences.filter((s) => !norm(s) || has(s));
+    const keptChars = found.join(" ").length;
+    if (!found.length || keptChars < out.about.length * 0.7) { dropped.push("about text"); delete out.about; }
+    else if (found.length < sentences.length) { dropped.push("part of the about text"); out.about = found.join(" "); }
+  }
   if (out.phone) {
     const d = digits(out.phone);
     if (d.length < 7 || !corpusDigits.includes(d.slice(-10))) { dropped.push("phone"); delete out.phone; }
@@ -399,6 +452,25 @@ export function groundExtras(extras: ExtraPage[], snap: SiteSnapshot): { kept: E
   return { kept, dropped };
 }
 
+const ABOUT_PATH = /about|bio|artist|statement|story|meet/i;
+export const MAX_ABOUT_IMAGES = 6;
+
+/**
+ * The About page and its own pictures. The page is the one that holds the about text (an about-like address wins when the text is on
+ * several pages); with no about text, the page whose address says about. Its own pictures are the ones the home page does not also show,
+ * so a shared header picture is not taken for a portrait.
+ */
+export function aboutPageImages(snap: SiteSnapshot, about?: string): { page?: string; images: SiteSnapshot["images"] } {
+  const path = (p: { url: string }) => { try { return new URL(p.url).pathname; } catch { return ""; } };
+  const first = about ? norm(about.split(/(?<=[.!?])\s+/)[0] ?? "") : "";
+  const holding = first ? snap.pages.filter((p) => norm(p.text).includes(first)) : [];
+  const page = holding.find((p) => ABOUT_PATH.test(path(p))) ?? holding[0] ?? snap.pages.find((p) => ABOUT_PATH.test(path(p)));
+  if (!page) return { images: [] };
+  const home = snap.pages[0];
+  const shared = new Set(page === home ? [] : (home.images ?? []).map((i) => i.src));
+  return { page: page.url, images: (page.images ?? []).filter((i) => !shared.has(i.src)).slice(0, MAX_ABOUT_IMAGES) };
+}
+
 type Usage = { inputTokens: number; outputTokens: number; costUsd: number };
 
 /** One model call with one retry (the model sometimes answers in words instead of calling the tool). Never throws: a failure becomes a warning. */
@@ -479,5 +551,6 @@ export async function mapSnapshot(complete: Complete, snap: SiteSnapshot, menuCo
   if (!site.email && snap.emails[0]) site.email = snap.emails[0];
   const textChars = snap.pages.reduce((n, p) => n + p.text.length, 0);
   if (textChars < 200) warnings.push("Very little text was found. The site may load its words with JavaScript.");
-  return { result: { ...site, socials: snap.socials, images: snap.images, actions: snap.actions, extras: dedupeExtras(grounded.kept, [site.about ?? "", site.tagline ?? "", ...quotes.kept.map((q) => q.quote)]), catalog: attachImages(fillFromPage(grounded2.kept, snap), snap.images), testimonials: quotes.kept, signup: snap.signup, linksSeen: snap.linksSeen, sourceUrl: snap.rootUrl, dropped, pagesRead: snap.pages.length, readPages: snap.pages.map((p) => ({ url: p.url, chars: p.text.length })), textChars, warnings }, usage };
+  const aboutAt = aboutPageImages(snap, site.about);
+  return { result: { ...site, ...(aboutAt.page ? { aboutPage: aboutAt.page } : {}), aboutImages: aboutAt.images, socials: snap.socials, images: snap.images, actions: snap.actions, extras: dedupeExtras(grounded.kept, [site.about ?? "", site.tagline ?? "", ...quotes.kept.map((q) => q.quote)]), catalog: attachImages(fillFromPage(splitPrints(grounded2.kept, snap), snap), snap.images), testimonials: quotes.kept, signup: snap.signup, linksSeen: snap.linksSeen, sourceUrl: snap.rootUrl, dropped, pagesRead: snap.pages.length, readPages: snap.pages.map((p) => ({ url: p.url, chars: p.text.length })), textChars, warnings }, usage };
 }

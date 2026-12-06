@@ -17,7 +17,9 @@ import { DONE_STAGE, SITE_STAGES, stageFromRunnerLine } from "../src/lib/builder
 import { notifyBuildEnd, notifyBuildStart, projectLink } from "../src/lib/notify";
 import { addressClaim, addressTakenText, isAddressTaken, siteAddress, type Claim } from "../src/lib/project-archive";
 import { saveBuildRecord } from "./build-record";
+import { companyPicturesWanted, fetchCompanyPictures, withoutPictures } from "../src/lib/builder/company-pictures";
 import { designBriefForBuild, type DesignBriefRecord } from "./design-brief";
+import { themeForBuild, type ThemeRecord } from "./theme-tokens";
 import type { ToolCall } from "../src/lib/agents/design-brief-writer";
 import type { SiteBuild, WorkspaceState } from "../src/lib/workspace/types";
 
@@ -46,6 +48,8 @@ export type RunSummary = {
   estimatedCostUsd?: number;
   tokens?: { input?: number; output?: number; cacheRead?: number; cacheWrite?: number };
   checks?: { typecheck?: boolean; build?: boolean };
+  /** True when the runner wrote the tile's tokens into the site as src/theme.ts (--theme). */
+  themeTokens?: boolean;
   model?: string;
 };
 
@@ -78,9 +82,10 @@ export function nameCandidates(siteName: string, rand: () => string = () => rand
  * What a brief's kind means for the build: which pack's specs the runner uses, what the sentence it is given says,
  * and whether the site is static (no owner area, so no sign-in and no password at deploy).
  */
-export function packFor(brief: Record<string, unknown>): { id: "waitlist" | "showcase" | "local"; specs: string; label: string; static: boolean } {
+export function packFor(brief: Record<string, unknown>): { id: "waitlist" | "showcase" | "local" | "company"; specs: string; label: string; static: boolean } {
   const kind = (brief.site as { kind?: string } | undefined)?.kind;
   if (kind === "product-showcase" || kind === "saas-showcase") return { id: "showcase", specs: "vertical-packs/product-showcase/specs", label: "product showcase", static: true };
+  if (kind === "company") return { id: "company", specs: "vertical-packs/company/specs", label: "company", static: true };
   if (kind === "local-business") {
     const type = (brief.site as { business_type?: string } | undefined)?.business_type;
     return { id: "local", specs: "vertical-packs/local-business/specs", label: type && /^[a-z ]{3,30}$/i.test(type) ? type.toLowerCase() : "local business", static: true };
@@ -89,15 +94,21 @@ export function packFor(brief: Record<string, unknown>): { id: "waitlist" | "sho
 }
 
 /**
- * The brief as the runner gets it. A restaurant site gets the address its table request form posts to: the Builder's own endpoint for this project.
+ * The brief as the runner gets it. A restaurant site gets the address its table request form posts to, and a company site with a
+ * contact form the address its form posts to: the Builder's own endpoints for this project.
  * It is added here, not saved in the project, so it follows APP_URL and is never typed by the model. The owner can switch the form off with reservations.requests false;
  * the site shows it only when the owner has no booking link of their own.
  */
 export function briefForRunner(brief: Record<string, unknown>, projectId: string, env: NodeJS.ProcessEnv = process.env): Record<string, unknown> {
+  const base = (env.APP_URL || "https://builder.appnomics.dev").replace(/\/$/, "");
+  // A company site with a contact form gets the address the form posts to, the same way (src/app/api/contact).
+  if (packFor(brief).id === "company") {
+    const wants = (brief.onboarding as { contact_form?: boolean } | undefined)?.contact_form === true;
+    return wants ? { ...brief, contact_form: { endpoint: `${base}/api/contact/${projectId}` } } : brief;
+  }
   if (packFor(brief).id !== "local") return brief;
   const res = (brief.reservations ?? {}) as { requests?: boolean };
   if (res.requests === false) return brief;
-  const base = (env.APP_URL || "https://builder.appnomics.dev").replace(/\/$/, "");
   return { ...brief, reservations: { requests: true, endpoint: `${base}/api/reserve/${projectId}` } };
 }
 
@@ -110,6 +121,18 @@ export const isPrivateTest = (brief: Record<string, unknown>): boolean => packFo
  */
 export const wantsAdmin = (brief: Record<string, unknown>, env: NodeJS.ProcessEnv = process.env): boolean =>
   packFor(brief).id === "local" && !isPrivateTest(brief) && env.WORKER_RESTAURANT_ADMIN !== "off";
+
+/**
+ * What Scout says when a company site is live: what it could not find on the old site, offered as normal changes. Fixed text with
+ * the brief's own lists; no questions to answer first.
+ */
+export function companyReadyText(brief: Record<string, unknown>): string {
+  const nf = ((brief.not_found as string[] | undefined) ?? []).filter((n) => !/^(what you offer|your team)$/.test(n));
+  const list = (xs: string[]) => (xs.length < 2 ? xs.join("") : `${xs.slice(0, -1).join(", ")} and ${xs[xs.length - 1]}`);
+  return nf.length
+    ? `Your site is live, in your own words from your old site. I couldn't find these there, so they are not on it yet: ${list(nf)}. If you have any of them, tell me in the chat, for example “add our address: …”, and I'll show you the change before it goes live.`
+    : "Your site is live, in your own words from your old site. Tell me in the chat if you want anything changed, and I'll show you the change before it goes live.";
+}
 
 /** The "Check these before you share it" list, built from the brief by code, not by the model. */
 export function checklist(brief: Record<string, unknown>): string[] {
@@ -139,6 +162,16 @@ export function checklist(brief: Record<string, unknown>): string[] {
     for (const a of (brief.assumptions as string[] | undefined) ?? []) if (fromSite || !/copied from your website/.test(a)) items.push(a);
     if (fromSite) items.push("The menu, hours, text and pictures were copied from your website. Read the menu and prices once against your own copy before you share it.");
     else items.push("Everything on the page is what you typed in the chat. Read it once before you share it. You can add the menu, photos and the rest later.");
+    return items;
+  }
+  if (kind === "company") {
+    // A company site is the company's own words from its old site: the list is what was left out, what was fixed, and what to look at.
+    const nf = (brief.not_found as string[] | undefined) ?? [];
+    const fixes = (brief.fixes as { where?: string; from?: string; to?: string; why?: string }[] | undefined) ?? [];
+    if (nf.length) items.push(`Not on your old site, so left off the new one: ${nf.join(", ")}. Tell me in the chat if you want any of them added.`);
+    for (const f of fixes) items.push(f.where === "footer" ? "The copyright line now shows the current year." : f.to === "(left out)" ? `Left out an empty heading: "${f.from}".` : `Fixed: "${f.from}" now reads "${f.to}".`);
+    for (const n of (brief.noticed as string[] | undefined) ?? []) items.push(n);
+    items.push("Every sentence on the site is copied from your old site. Read each page once before you share it.");
     return items;
   }
   if (kind === "product-showcase" || kind === "saas-showcase") {
@@ -250,7 +283,7 @@ export async function runSiteBuild(db: Db, job: Job, env: NodeJS.ProcessEnv = pr
     }
   };
   // Learning data (APP-15): what this build did, saved quietly at the end whether it went live or not.
-  const record: { startedAt: string; runDir?: string; summary?: unknown; url?: string; heroShot?: boolean; failedStage?: number; error?: string; live?: boolean; designBrief?: DesignBriefRecord } = { startedAt: new Date().toISOString() };
+  const record: { startedAt: string; runDir?: string; summary?: unknown; url?: string; heroShot?: boolean; failedStage?: number; error?: string; live?: boolean; designBrief?: DesignBriefRecord; theme?: ThemeRecord; pictures?: { saved: number; skipped: string[] } } = { startedAt: new Date().toISOString() };
   const stop = async (at: number, message: string): Promise<never> => {
     record.failedStage ??= at;
     record.error ??= message;
@@ -283,6 +316,29 @@ export async function runSiteBuild(db: Db, job: Job, env: NodeJS.ProcessEnv = pr
         await db
           .query(`INSERT INTO usage (project_id, job_id, step, model, input_tokens, output_tokens, cost_usd) VALUES ($1, $2, 'design_brief', $3, $4, $5, $6)`, [job.project_id, job.id, step.model, t.input + t.cacheRead + t.cacheWrite, t.output, step.costUsd])
           .catch(() => {});
+      }
+      // 1c. PR B: the tokens of the Visual design tile, when the tile was drawn from this same design brief and brief, or else
+      // the same tokens worked out now. The runner writes them into the site as src/theme.ts. Without them (or with
+      // WORKER_THEME_TOKENS=off) the build is as before.
+      record.theme = await themeForBuild({ db, projectId: job.project_id, designBrief: record.designBrief, brief, file: briefFile.replace(/\.json$/, ".theme.json"), env });
+      if (record.theme.used) designArgs.push("--theme", path.relative(runner, record.theme.file!));
+    } else {
+      record.theme = { used: false, source: null, why: "only showcase sites have a Visual design", file: null, fingerprint: null, renderedAt: null };
+    }
+
+    // 1d. Company sites: the pictures the owner said yes to are downloaded (through the safe fetcher) to the paths the brief
+    // names, and the runner copies them into the site's public/. One that fails is set back to unused in the runner's brief, so
+    // the build never points at a missing file. A failure here never stops the build: it goes on without pictures.
+    if (pack.id === "company" && companyPicturesWanted(brief)) {
+      const publicDir = briefFile.replace(/\.json$/, ".public");
+      try {
+        const got = await fetchCompanyPictures(brief as never as { content: { images: { src: string; use: boolean; file?: string }[] } }, publicDir);
+        await writeFile(briefFile, JSON.stringify(got.brief, null, 2));
+        record.pictures = { saved: got.report.saved.length, skipped: got.report.skipped.map((s) => `${s.src.slice(0, 120)}: ${s.why}`) };
+        if (got.report.saved.length) designArgs.push("--public", path.relative(runner, publicDir));
+      } catch (e) {
+        await writeFile(briefFile, JSON.stringify(withoutPictures(brief), null, 2));
+        record.pictures = { saved: 0, skipped: [`all: ${e instanceof Error ? e.message : "failed"}`] };
       }
     }
 
@@ -317,6 +373,7 @@ export async function runSiteBuild(db: Db, job: Job, env: NodeJS.ProcessEnv = pr
     if (summary?.runId && !runDir) runDir = path.join(runner, "runs", summary.runId);
     record.runDir = runDir;
     record.summary = summary ?? undefined;
+    if (record.theme?.used) record.theme.usedByRunner = summary?.themeTokens === true;
     if (created.code !== 0 || !summary) await stop(stage, `The build did not finish. ${tail(created.out)}`);
     if (summary!.stopReason !== "finished") await stop(1, `The build stopped early (${summary!.stopReason}). It may have hit its time or cost limit.`);
     if (!summary!.checks?.typecheck || !summary!.checks?.build) await stop(3, "The site was written, but it did not pass the final checks.");
@@ -365,6 +422,7 @@ export async function runSiteBuild(db: Db, job: Job, env: NodeJS.ProcessEnv = pr
       url: record.url ?? null,
       heroShot: record.heroShot,
       designBrief: record.designBrief,
+      theme: record.theme,
       siteName,
       privateTest: isPrivateTest(brief),
       env,
@@ -450,6 +508,8 @@ async function publishSite(db: Db, job: Job, c: PublishCtx): Promise<{ url: stri
         ? "The private test is built and deployed behind a login. It is not published. Open it after signing in, and delete it when you are done."
         : packFor(brief).id === "local"
         ? `Your site is live. Read the list under it, check the menu and prices against your own copy, then share it.${wantsAdmin(brief, env) ? " I am adding your owner area now, where you can edit the menu and see table requests. It takes a few minutes, and your public site stays live the whole time." : ""} Changing the site from this chat is not ready for restaurant sites yet.`
+        : packFor(brief).id === "company"
+        ? companyReadyText(brief)
         : "Your site is live. Ask me anything about the page, or tell me what to change, for example “make the closing headline shorter”. I'll show you before and after." },
     ],
     nextId: s.nextId + 2,

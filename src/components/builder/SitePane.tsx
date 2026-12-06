@@ -1,22 +1,51 @@
 "use client";
 
-import { briefCard, localCard } from "@/lib/builder/site-brief";
+import { briefCard, companyCard, localCard } from "@/lib/builder/site-brief";
 import { SECTION_LABEL, sectionsOff, type Switchable } from "@/lib/builder/local-edit";
+import { useState } from "react";
 import SiteTimeline from "./SiteTimeline";
+import TilesView from "./TilesView";
 import { DONE_STAGE } from "@/lib/builder/site-stages";
 import type { WorkspaceState } from "@/lib/workspace/types";
 
+const paneIcon = (body: React.ReactNode) => (
+  <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+    {body}
+  </svg>
+);
+/** Build: the site, as a browser window. Visual design: a palette. */
+const PANE_ICONS = {
+  build: paneIcon(
+    <>
+      <rect x="3" y="4" width="18" height="16" rx="2" />
+      <path d="M3 9h18M7 6.5h.01M10 6.5h.01" />
+    </>,
+  ),
+  tiles: paneIcon(
+    <>
+      <path d="M12 3a9 9 0 1 0 0 18c1.1 0 1.6-.8 1.6-1.6 0-.5-.2-.9-.5-1.2-.3-.3-.5-.7-.5-1.2 0-.9.7-1.6 1.6-1.6H16a5 5 0 0 0 5-5c0-4.1-4-7.4-9-7.4z" />
+      <circle cx="7.5" cy="11.5" r="1" />
+      <circle cx="10" cy="7.5" r="1" />
+      <circle cx="14.5" cy="7.5" r="1" />
+    </>,
+  ),
+};
+
 /** The side panel for a website project: the brief as the interview saved it, until the site is built. */
-export default function SitePane({ st, projectId, busy, visible, onBuild, starting }: { st: WorkspaceState; projectId: string; busy: boolean; visible: boolean; onBuild: (mode?: "publish") => void; starting: boolean }) {
+export default function SitePane({ st, projectId, busy, visible, onBuild, starting, admin = false }: { st: WorkspaceState; projectId: string; busy: boolean; visible: boolean; onBuild: (mode?: "publish") => void; starting: boolean; admin?: boolean }) {
+  /** Admins (APP-43) also see the style tile; owners see only the brief or the build. */
+  const [view, setView] = useState<"build" | "tiles">("build");
+  const tiles = admin && view === "tiles";
   const brief = st.site?.brief;
   const local = (brief?.site as { kind?: string } | undefined)?.kind === "local-business";
   const c = brief ? briefCard(brief) : null;
   const lc = brief && local ? localCard(brief) : null;
+  const cc = brief && (brief.site as { kind?: string } | undefined)?.kind === "company" ? companyCard(brief) : null;
   const leftOff = brief && local ? sectionsOff(brief).map((x) => SECTION_LABEL[x as Switchable]).filter(Boolean) : [];
   const build = st.site?.build;
   const running = st.phase === "build" || st.phase === "verify";
   const canBuild = Boolean(c) && !running && !starting;
-  const siteName = lc ? lc.name : c?.name;
+  const siteName = cc ? cc.name : lc ? lc.name : c?.name;
   const kind = (brief?.site as { kind?: string } | undefined)?.kind;
   const buildLabel = kind === "waitlist" ? "Build my waitlist site" : "Build my site";
   const finishedForReal = Boolean(build && build.stage >= DONE_STAGE && !build.fake);
@@ -43,8 +72,26 @@ export default function SitePane({ st, projectId, busy, visible, onBuild, starti
   return (
     <section aria-label="Website brief" className={`${visible ? "flex" : "hidden"} min-h-0 flex-col overflow-hidden rounded-3xl border border-foreground/10 bg-white lg:flex`} data-testid="site-pane">
       <div className="flex items-center justify-between gap-2 border-b border-foreground/10 px-4 py-2.5">
-        <p className="text-sm text-foreground/72">{build ? "Your site" : "Your brief"}</p>
-        {c && (
+        {admin ? (
+          <div role="group" aria-label="Pane" className="inline-flex rounded-full bg-foreground/[0.06] p-0.5">
+            {([["build", "Build", PANE_ICONS.build], ["tiles", "Visual design", PANE_ICONS.tiles]] as const).map(([v, label, icon]) => (
+              <button
+                key={v}
+                type="button"
+                aria-pressed={view === v}
+                onClick={() => setView(v)}
+                className={`inline-flex items-center gap-2 rounded-full px-4 py-1.5 text-sm focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-foreground ${view === v ? "bg-white text-foreground shadow-sm" : "text-foreground/72 hover:text-foreground"}`}
+                data-testid={`pane-${v}`}
+              >
+                {icon}
+                {label}
+              </button>
+            ))}
+          </div>
+        ) : (
+          <p className="text-sm text-foreground/72">{build ? "Your site" : "Your brief"}</p>
+        )}
+        {c && !tiles && (
           <a
             href={`/api/projects/${projectId}/brief`}
             className="rounded-full border border-foreground/15 px-3 py-1 text-xs text-foreground/88 hover:border-foreground/50"
@@ -53,6 +100,7 @@ export default function SitePane({ st, projectId, busy, visible, onBuild, starti
           </a>
         )}
       </div>
+      {tiles ? <TilesView projectId={projectId} /> : (
       <div className="min-h-0 flex-1 overflow-y-auto p-5 text-sm leading-relaxed">
         {build && c ? (
           <div>
@@ -60,7 +108,7 @@ export default function SitePane({ st, projectId, busy, visible, onBuild, starti
             {!running && !finishedForReal && <div className="mt-6">{(publishRetry ? buildButton("Retry publishing", "publish") : buildButton(build.failedStage !== undefined ? "Try again" : buildLabel))}</div>}
             <details className="mt-8 border-t border-foreground/10 pt-4">
               <summary className="cursor-pointer text-sm text-foreground/72">Your brief</summary>
-              <div className="mt-4 space-y-5">{lc ? localBody(lc, leftOff) : briefBody(c)}</div>
+              <div className="mt-4 space-y-5">{cc ? companyBody(cc) : lc ? localBody(lc, leftOff) : briefBody(c)}</div>
             </details>
           </div>
         ) : !c ? (
@@ -69,7 +117,7 @@ export default function SitePane({ st, projectId, busy, visible, onBuild, starti
           </p>
         ) : (
           <div className="space-y-5" data-testid="brief-card">
-            {lc ? localBody(lc, leftOff) : briefBody(c)}
+            {cc ? companyBody(cc) : lc ? localBody(lc, leftOff) : briefBody(c)}
             <div className="rounded-xl bg-foreground/[0.04] p-4">
               <p className="text-foreground/80">When the brief looks right, build the site. It takes {lc ? "about 10 to 15 minutes" : "about 45 minutes"}, and you can close this window while it runs.</p>
               <div className="mt-3">{buildButton(buildLabel)}</div>
@@ -77,6 +125,7 @@ export default function SitePane({ st, projectId, busy, visible, onBuild, starti
           </div>
         )}
       </div>
+      )}
     </section>
   );
 }
@@ -111,6 +160,41 @@ function localBody(c: ReturnType<typeof localCard>, off: string[] = []) {
       {c.notFound.length > 0 && (
         <Part label={c.source ? "Not found on your website" : "Not given yet, so left out"}>
           <ul className="list-disc space-y-0.5 pl-5">{c.notFound.map((u) => <li key={u}>{u}</li>)}</ul>
+        </Part>
+      )}
+    </>
+  );
+}
+
+function companyBody(c: ReturnType<typeof companyCard>) {
+  const list = (xs: string[]) => xs.join(", ");
+  return (
+    <>
+      {c.privateTest && <p className="rounded-xl bg-foreground/[0.06] px-3 py-2 text-foreground/88">Private test: it will be built behind a login and never published.</p>}
+      <div>
+        <p className="text-lg text-foreground">{c.name}</p>
+        <p className="text-foreground/80">In your own words, copied from your website.</p>
+      </div>
+      {c.offerings.length > 0 && <Part label="What you offer">{list(c.offerings)}</Part>}
+      {c.people.length > 0 && <Part label="Team">{list(c.people)}</Part>}
+      {c.partners.length > 0 && <Part label="Partners">{list(c.partners)}</Part>}
+      {c.sections > 0 && <Part label="More about your work">{c.sections} section{c.sections === 1 ? "" : "s"}</Part>}
+      {(c.email || c.hours) && <Part label="Contact">{[c.email, c.hours ? "opening hours" : ""].filter(Boolean).join(" · ")}</Part>}
+      {c.accent && <Part label="Main color"><span className="inline-flex items-center gap-2"><span aria-hidden="true" className="inline-block h-3 w-3 rounded-full" style={{ background: c.accent }} />{c.accent}</span></Part>}
+      {c.source && <Part label="Taken from">{c.source}</Part>}
+      {c.fixes.length > 0 && (
+        <Part label="Small fixes we made">
+          <ul className="list-disc space-y-0.5 pl-5">{c.fixes.map((u, i) => <li key={i}>{u}</li>)}</ul>
+        </Part>
+      )}
+      {c.notFound.length > 0 && (
+        <Part label="Not on your website, so left out">
+          <ul className="list-disc space-y-0.5 pl-5">{c.notFound.map((u) => <li key={u}>{u}</li>)}</ul>
+        </Part>
+      )}
+      {c.noticed.length > 0 && (
+        <Part label="Worth a look">
+          <ul className="list-disc space-y-0.5 pl-5">{c.noticed.map((u) => <li key={u}>{u}</li>)}</ul>
         </Part>
       )}
     </>

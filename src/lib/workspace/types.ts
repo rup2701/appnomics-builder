@@ -38,6 +38,10 @@ type MsgBody =
       changes?: string[];
       /** Small (wording only) changes publish straight away. Anything else is shown as a preview first. Missing means substantial. */
       size?: "small" | "substantial";
+      /** A design change only: Scout's take on the idea in this page's context (fit, caution, how the plan makes it work). */
+      take?: string;
+      /** A design change only: what the owner can ask to turn up or down after the preview, each with its value. */
+      dials?: string[];
       /** The change is live. It can be undone while it is the latest one. */
       published?: boolean;
       /** review: the change is made and checked, shown in a preview, and not live yet. */
@@ -95,9 +99,70 @@ export type WorkspaceState = {
     draftBriefAt?: string;
   };
   /** Which website pack the interview and build use. Missing means the waitlist pack. */
-  sitePack?: "waitlist" | "showcase" | "saas" | "local"; // "saas" is the old name of "showcase"
+  sitePack?: "waitlist" | "showcase" | "saas" | "local" | "company"; // "saas" is the old name of "showcase"
   /** Restaurant projects: what the owner's website gave, kept until the owner confirms it is theirs and the brief is made from it. */
   local?: { url: string; read?: Record<string, unknown>; reads: number; notFound?: string[] };
+  /** Company projects: the pages read from the company's website (text only), the reader's facts, and the short interview after the read. */
+  company?: {
+    url: string; snap?: Record<string, unknown>; facts?: Record<string, unknown>; reads: number;
+    /** The owner's message that gave the link: their word that the site is theirs to use, kept as the record. */
+    linkMessage?: string;
+    /** The question asked now (company-interviewer.ts) and the answers so far, as code parsed them. */
+    step?: CompanyStep;
+    answers?: CompanyAnswers;
+    /** The answers as code checked them at the last review Scout showed (company-chat.ts): what save_brief saves. */
+    draft?: CompanyAnswers;
+    /** What was passed to the team as requests in this interview, so one request is filed once. */
+    requested?: string[];
+    /** false when the model could not open the interview: the code interview runs it to the end (company-chat.ts). */
+    chat?: boolean;
+  };
+};
+
+/** The company interview after the read (company-interviewer.ts). visualConfirm is asked only when Scout proposed a look. */
+/** goalLink is asked only when the owner wants visitors to book a call and no booking link is known yet. */
+export type CompanyStep = "about" | "serves" | "goal" | "goalLink" | "tone" | "visual" | "visualConfirm" | "changes" | "pictures" | "review";
+export type CompanyAnswers = {
+  vertical?: string;
+  serves?: string[];
+  /** The main button (company-goal.ts). */
+  visitor_goal?: "email" | "call" | "visit" | "book" | "form";
+  /** The other ways to get in touch the owner named, offered on the contact page too. */
+  goal_also?: ("email" | "call" | "visit" | "book" | "form")[];
+  /** Where visitors book a call; null when the owner will add it later. */
+  booking_url?: string | null;
+  /** An email address the owner typed in an answer (their site gave none, or another one). */
+  contact_email?: string;
+  /** A form on the contact page that sends messages to the owner. */
+  contact_form?: boolean;
+  /** The owner's own words for the first step, and what Scout could not use, said back to them. */
+  goal_words?: string;
+  goal_notes?: string[];
+  /** The owner's own buttons, labels word for word, in order (company-goal.ts GoalButton). */
+  buttons?: { label: string; goal?: "email" | "call" | "visit" | "book" | "form"; page?: string | null }[];
+  tone?: string;
+  brand_color?: string;
+  /** The owner's own words about the look (colors, fonts, icons), when they gave any. */
+  visual?: string;
+  icons?: "line" | "filled" | "photos" | "illustrations" | "type";
+  /** Sites or brands the owner admires. */
+  inspiration?: string[];
+  /** Fonts on top of the direction, kept from the current site (or asked for). */
+  fonts?: { display?: string; headings?: string; labels?: string; body?: string };
+  /** Fonts named outside the library, and the library font used instead, said back to the owner. */
+  fontNotes?: string[];
+  /** The look was kept from the company's current site; true when that site was dark (the new site is light for now). */
+  keptSiteLook?: boolean;
+  siteWasDark?: boolean;
+  /** The direction code chose (from their words, or proposed when they had no preference), and why. */
+  direction?: "Editorial" | "Precise" | "Ledger";
+  directionWhy?: string;
+  /** What the owner wants done differently from their current site, in their words. */
+  changes?: string;
+  /** Whether the pictures found on the current site go on the new one, where they were. Asked only when the read found some. */
+  pictures?: "all" | "none";
+  /** A part named at the review: after it is answered again, the review comes back. */
+  revisit?: boolean;
 };
 
 /** Progress of a website build, written by the worker and read by the side pane. */

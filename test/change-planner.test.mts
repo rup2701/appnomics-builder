@@ -11,6 +11,10 @@ const err = await planChange(async () => { throw new Error("down"); }, "x", ctx)
 assert.equal(err.plan, null); assert.equal(err.usage, null);
 const dec = await planChange(async () => ({ input: { decline: "Sign-in cannot be changed here." }, usage: u }), "x", ctx);
 assert.equal(dec.plan?.decline, "Sign-in cannot be changed here.");
+assert.equal(dec.plan?.missing, undefined, "a decline with no missing feature files nothing");
+// Something the Builder cannot do yet: the planner names it, so the route files a request and tells the owner.
+const gap = await planChange(async (req) => { assert.match(req.system, /set "missing" to the feature in a few words/); return { input: { decline: "Member sign-in needs to be built; it is not something I can change on the page yet.", missing: "member sign-in" }, usage: u }; }, "x", ctx);
+assert.deepEqual(gap.plan, { decline: "Member sign-in needs to be built; it is not something I can change on the page yet.", missing: "member sign-in" });
 console.log("change-planner ok");
 const sm = await planChange(async () => ({ input: { title: "New headline text", changes: ["Hero headline now reads Stop writing parsers"], instruction: "Change the hero headline text to Stop writing parsers.", size: "small" }, usage: u }), "x", ctx);
 assert.equal(sm.plan?.size, "small");
@@ -58,4 +62,65 @@ console.log("slips ok");
   assert.ok(sectionsOf(fresh).some((x) => /^Menu highlights \(placeholder block/.test(x)));
   assert.match(packNoteOf(fresh), /already on the page/);
   assert.equal(packNoteOf({ blocks: [] }), "", "other packs get no restaurant note");
+}
+
+// A design change gets Scout's take and the dials; a wording change does not, even if the model writes them.
+const design = await planChange(async () => ({ input: {
+  title: "Faint graph behind the hero", size: "substantial",
+  changes: ["The hero gets small light dots joined by faint lines, drifting slowly"],
+  instruction: "Add a decorative canvas behind the hero: about 40 light dots, hairline links between close dots, slow drift, pauses off screen, still for reduced motion.",
+  take: "Nice idea. The hero already has a moving headline and a spinning cube, so I'll keep the graph faint and slow so it sits behind them.",
+  dials: ["How many dots: about 40", "How faint the lines are: very faint", "Speed: a slow drift"],
+}, usage: u }), "add a faint graph like Obsidian behind the hero", ctx);
+assert.match(design.plan?.take ?? "", /spinning cube/);
+assert.equal(design.plan?.dials?.length, 3);
+const wording = await planChange(async () => ({ input: {
+  title: "New headline text", size: "small", changes: ["Hero headline now reads Stop writing parsers"], instruction: "Change the hero headline text to Stop writing parsers.",
+  take: "Good change.", dials: ["Headline: Stop writing parsers"],
+}, usage: u }), "x", ctx);
+assert.equal(wording.plan?.take, undefined, "no take for a wording change");
+assert.equal(wording.plan?.dials, undefined, "no dials for a wording change");
+let tsys = ""; await planChange(async (req) => { tsys = req.system; return { input: { answer: "That is fine." }, usage: u }; }, "x", ctx);
+assert.ok(tsys.includes('"take"') && /never turn a doable design idea down/i.test(tsys), "the prompt asks for a take that shapes, never refuses");
+console.log("take and dials ok");
+
+// ---- company sites: the real page, never the waitlist default (RP, Dec 4: Fast-track MVP was called the closing call to action) ----
+import { pageSections } from "../src/lib/builder/page-sections";
+import { isQuestion } from "../src/lib/builder/site-change";
+{
+  const html = `<html><body><header>Menu</header><main>
+    <section data-block="intro" id="top"><h1>From Napkin Sketch to Launch in 12 Weeks</h1></section>
+    <section data-block="story" data-variant="statement" class="section-pad bg-band"><div><h2>AI-Driven, Scalable Digital Experiences.</h2><section><h3>Inner</h3></section></div></section>
+    <section data-block="story" class="section-pad bg-accent text-white" id="fast-track"><h2>Fast-track MVP. AI-Powered Acceleration.</h2></section>
+    <section data-block="contact" data-closing="true" class="on-accent bg-accent text-white"><h2>Your Idea. AI-Accelerated Pixels.</h2></section>
+  </main><footer>CreativeGray</footer></body></html>`;
+  assert.deepEqual(pageSections(html), [
+    `1. "From Napkin Sketch to Launch in 12 Weeks" (the opening (hero), id #top)`,
+    `2. "AI-Driven, Scalable Digital Experiences." (a section, on a light grey band)`,
+    `3. "Fast-track MVP. AI-Powered Acceleration." (a section, id #fast-track, on the accent color)`,
+    `4. "Your Idea. AI-Accelerated Pixels." (the closing call to action, on the accent color)`,
+    "5. the footer",
+  ]);
+  assert.deepEqual(pageSections("<html><body><form>Sign in</form><footer>x</footer></body></html>"), [], "a login page says nothing about the site");
+
+  const company = { site: { kind: "company" }, content: { intro: { heading: "From Napkin Sketch" }, contact: { heading: "Your Idea." }, sections: [
+    { heading: "Fast-track MVP. AI-Powered Acceleration.", from: "/", text: ["Complete engineering documentation"], items: [] },
+    { heading: "The Origin Story", from: "/about", text: ["We started"] },
+  ] } };
+  const s = sectionsOf(company);
+  assert.ok(s.includes(`"Fast-track MVP. AI-Powered Acceleration."`));
+  assert.ok(!s.some((x) => /How it works|Pricing|product preview/.test(x)), "never the waitlist default for a company site");
+  assert.ok(!s.some((x) => /Origin Story/.test(x)), "only the home page's sections");
+  assert.match(pageContentOf(company), /\/about "The Origin Story": We started/);
+  assert.deepEqual(sectionsOf({ site: { kind: "product-showcase" } }), [], "another pack with nothing to go by gets no list");
+
+  let sys = ""; await planChange(async (req) => { sys = req.system; return { input: { answer: "ok here." }, usage: u }; }, "x", { siteName: "CG", sections: pageSections(html) });
+  assert.match(sys, /Fast-track MVP/);
+  assert.match(sys, /the change is to that section and only that one/);
+  let none = ""; await planChange(async (req) => { none = req.system; return { input: { answer: "ok here." }, usage: u }; }, "x", { siteName: "CG", sections: [] });
+  assert.match(none, /never assume a section from a usual page layout/);
+
+  for (const q of ["can the hero be white", "why is this section bigger?", "What font is the heading", "can you make it bigger?", "Is the logo sharp"]) assert.ok(isQuestion(q), q);
+  for (const a of ["make it bigger", "Do not touch the footer", "do NOT change closing CTA background, change the background of the section before it to white", "white background please"]) assert.ok(!isQuestion(a), a);
+  console.log("company page sections ok");
 }
