@@ -16,7 +16,8 @@ export function framePath(base: string, path: string): string {
  * The live site, in a frame next to the chat (step 1 of live previews): the real site, clickable, at desktop or phone width.
  * The built sites send no headers that block framing. A private test behind a login shows its login page here.
  */
-export default function LiveSiteView({ url, siteName }: { url: string; siteName: string }) {
+/** refreshKey: changes when a change is published, so the frame loads the site again on its own. */
+export default function LiveSiteView({ url, siteName, refreshKey = 0 }: { url: string; siteName: string; refreshKey?: number }) {
   const [device, setDevice] = useState<"desktop" | "phone">("desktop");
   const [path, setPath] = useState("/");
   const [typed, setTyped] = useState("/");
@@ -85,7 +86,7 @@ export default function LiveSiteView({ url, siteName }: { url: string; siteName:
       </div>
       <div className="min-h-0 flex-1 overflow-auto bg-foreground/[0.03]">
         <iframe
-          key={`${src}#${reloads}`}
+          key={`${src}#${reloads}#${refreshKey}`}
           src={src}
           title={`${siteName}, live`}
           className={`block h-full border-0 bg-white ${device === "phone" ? "mx-auto my-4 h-[calc(100%-2rem)] w-[390px] rounded-2xl shadow-sm ring-1 ring-foreground/10" : "w-full"}`}
@@ -93,7 +94,7 @@ export default function LiveSiteView({ url, siteName }: { url: string; siteName:
           referrerPolicy="no-referrer"
         />
       </div>
-      <p className="border-t border-foreground/10 px-3 py-1.5 text-xs text-foreground/60">This is your live site. Links work inside it; changes show here once they are published.</p>
+      <p className="border-t border-foreground/10 px-3 py-1.5 text-xs text-foreground/60">This is your live site. Links work inside it, and it reloads by itself when a change is published.</p>
     </div>
   );
 }

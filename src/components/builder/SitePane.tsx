@@ -45,6 +45,8 @@ export default function SitePane({ st, projectId, busy, visible, onBuild, starti
   const [view, setView] = useState<"build" | "live" | "tiles">(liveUrl ? "live" : "build");
   const tiles = admin && view === "tiles";
   const live = Boolean(liveUrl) && view === "live";
+  /** Changes published so far: when one more goes live, the Live site frame reloads itself, so it always shows the current site. */
+  const published = st.msgs.filter((m) => m.kind === "site_change" && (m as { published?: boolean }).published === true).length;
   const brief = st.site?.brief;
   const local = (brief?.site as { kind?: string } | undefined)?.kind === "local-business";
   const c = brief ? briefCard(brief) : null;
@@ -113,7 +115,7 @@ export default function SitePane({ st, projectId, busy, visible, onBuild, starti
           </a>
         )}
       </div>
-      {live && liveUrl ? <LiveSiteView url={liveUrl} siteName={siteName || "your site"} /> : tiles ? <TilesView projectId={projectId} /> : (
+      {live && liveUrl ? <LiveSiteView url={liveUrl} siteName={siteName || "your site"} refreshKey={published} /> : tiles ? <TilesView projectId={projectId} /> : (
       <div className="min-h-0 flex-1 overflow-y-auto p-5 text-sm leading-relaxed">
         {build && c ? (
           <div>
