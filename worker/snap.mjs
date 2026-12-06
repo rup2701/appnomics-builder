@@ -117,7 +117,8 @@ try {
   if (anchorArg) {
     const id = clean(anchorArg);
     // By id first; else a section marked data-block with that name (the first one), as company sites mark them.
-    const candidates = id && id !== "top" ? [`[id="${id}"]`, `[data-block="${id}"]`] : [];
+    // "header" and "footer" also mean the site's own header and footer (numbered after the sections above), for a logo or footer change.
+    const candidates = id && id !== "top" ? [`[id="${id}"]`, `[data-block="${id}"]`, ...(id === "header" || id === "footer" ? [`${id}[data-snap-n]`] : [])] : [];
     let found = null;
     for (const c of candidates) if (await page.locator(c).first().count()) { found = c; break; }
     if (found) {

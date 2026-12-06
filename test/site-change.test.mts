@@ -250,6 +250,14 @@ test("a section on another page: VIEW /services#closing is read as that page and
   assert.deepEqual(pickPreview("/services#closing", { ids: ["closing"], count: 2, prints: ["a", "b"] }, { n: 0, count: 2, prints: ["a", "b"] }), { after: "after.jpg", before: null });
 });
 
+test("VIEW: footer is read as the footer (a logo change), shown with its before from the same numbered part", () => {
+  assert.equal(parseFinal("Your new logo is in the footer.\nVIEW: footer").anchor, "footer");
+  // Two sections, then the header (3) and the footer (4); snap.mjs finds footer[data-snap-n] and gives its number.
+  const before = { ids: ["hero"], count: 2, prints: ["a", "b", "h", "f"] };
+  const after = { n: 4, count: 2, prints: ["a", "b", "h", "F"] };
+  assert.deepEqual(pickPreview("footer", before, after), { after: "after.jpg", before: "section-4.jpg", touched: 1 });
+});
+
 test("repairInstruction names the approved change, quotes the failures as output, and is capped", () => {
   const r = repairInstruction("Make both buttons bigger", "x".repeat(5000) + "THE END");
   assert.match(r, /^Make both buttons bigger\./);
