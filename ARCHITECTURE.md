@@ -79,11 +79,13 @@ The Builder copies each pack's interview and example brief into `src/lib/builder
 
 ## Where the code calls Claude
 
-Every model call, as of 19 Nov 2026. All of them use `ANTHROPIC_API_KEY`. The Builder calls the Messages API with `fetch` (`src/lib/agents/anthropic.ts`, `src/lib/agents/design-brief-writer.ts`). The runner uses the Anthropic SDK (`appnomics-runner/src/agent.ts`). Costs go to the `usage` table (one row per call or job: `project_id`, `job_id`, `step`, `model`, tokens, `cost_usd`), unless the last column says otherwise.
+Every model call, as of 6 Dec 2026. All of them use `ANTHROPIC_API_KEY`. The Builder calls the Messages API with `fetch` (`src/lib/agents/anthropic.ts`, `src/lib/agents/design-brief-writer.ts`). The runner uses the Anthropic SDK (`appnomics-runner/src/agent.ts`). Costs go to the `usage` table (one row per call or job: `project_id`, `job_id`, `step`, `model`, tokens, `cost_usd`), unless the last column says otherwise.
 
 | Stage | Where it runs (code) | Setting that chooses the model | Default | Where the cost is recorded |
 |---|---|---|---|---|
 | Scout, website interview (waitlist and product showcase packs), every turn | Web app: `turn` route and the first message on `/new`, via `getSiteInterviewer` in `src/lib/agents/interviewer.ts` and `makeSiteInterviewer` in `src/lib/agents/site-interviewer.ts` | `ANTHROPIC_MODEL` | `claude-sonnet-5-5` | `usage`, step `intake` |
+| Scout, company interview after the site is read, every turn | Web app: same routes, `makeCompanyChat` in `src/lib/agents/company-chat.ts`, from the pack guide (`COMPANY_INTERVIEW_MD`); the read, the review and the save are code | `ANTHROPIC_MODEL` (Opus in production) | `claude-sonnet-5-5` | `usage`, step `intake` |
+| Reading a company's website, before the company interview | Web app: `readCompanySite` in `src/lib/builder/read-website.ts`; the brief is made by code (`import-to-company-brief.ts`) | `ANTHROPIC_IMPORT_MODEL` | `claude-haiku-5-5` | `usage`, step `intake` (model `company-reader`) |
 | Scout, restaurant interview, every turn | Web app: same routes, `src/lib/agents/local-interviewer.ts` | `ANTHROPIC_MODEL` | `claude-sonnet-5-5` | `usage`, step `intake` |
 | Reading a restaurant's own website, during the restaurant interview | Web app: `readRestaurantSite` in `src/lib/builder/read-website.ts`, called by the restaurant interviewer | `ANTHROPIC_IMPORT_MODEL` | `claude-haiku-5-5` | Added into the same `intake` row as the interview turn, under the interview's model name |
 | Scout, store interview (store pack) | Web app: `getInterviewer` in `src/lib/agents/interviewer.ts`, with `src/lib/agents/model-interviewer.ts` | `ANTHROPIC_MODEL`. With no key, or `INTERVIEWER=rules`, it uses rules and no model. | `claude-sonnet-5-5` | `usage`, step `intake` (model `rules` when no model ran) |
