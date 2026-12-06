@@ -15,6 +15,7 @@ import { readPageSections } from "@/lib/builder/page-sections";
 import { fileFeatureRequest, PASSED_ON } from "@/lib/feature-requests";
 import type { Msg, WorkspaceState } from "@/lib/workspace/types";
 import { appliedChanges, changeLimit, changeMsgs, changesUsed, cleanInstruction, isMaking, isQuestion, MAX_REVISIONS, mergeWorkerUpdates, MIN_INSTRUCTION, needsAnswer, siteIsLive, type ChangeMsg } from "@/lib/builder/site-change";
+import { wakeWorker } from "@/lib/wake-worker";
 
 export const dynamic = "force-dynamic";
 // Scout rewrites the request with one or two model calls before the card appears.
@@ -78,6 +79,7 @@ export async function POST(req: Request, ctx: { params: Promise<{ id: string }> 
     const publishing = new Set(changeMsgs(state).filter((c) => c.status === "publishing" && c.jobId).map((c) => c.jobId));
     if (running.some((r) => !publishing.has(r.id))) return fail("Something is already running on this site. Try again in a few minutes.", 409);
     const [job] = await db.insert(schema.jobs).values({ projectId: p.id, type: "site_change" }).returning({ id: schema.jobs.id });
+    await wakeWorker();
     return save(patch(base, m.id, { ...change, jobId: job.id }));
   };
 
