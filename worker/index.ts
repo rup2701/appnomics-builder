@@ -13,6 +13,7 @@ import { notifyBuildEnd, projectLink } from "../src/lib/notify";
 import { adminFailed, patchSiteBuild as patchSiteBuildDb, runSiteAdmin, runSiteBuild, runSitePublish, stageLabel } from "./site-build";
 import { failSiteChangeMsg, runSiteChange } from "./site-change";
 import { refuseIfArchived } from "./archived-job";
+import { idleStopMs } from "./idle";
 
 // The agent saves its work with git commits. The worker image has no git identity of its own, and without one the
 // commit fails ("Author identity unknown"). Environment variables work for every child process and cannot be lost on a redeploy.
@@ -140,13 +141,29 @@ async function main() {
     await pool.query(`UPDATE jobs SET finished_at = now() WHERE id = $1`, [j.id]);
   }
   console.log(`worker: waiting for jobs (site builds: ${process.env.WORKER_SITE_MODE === "real" ? "REAL" : "practice"})`);
+  const stopAfter = idleStopMs();
+  if (stopAfter) console.log(`worker: sleeps after ${stopAfter / 60_000} minutes with no job`);
+  let idleSince = Date.now();
+  let busy = false;
   for (;;) {
+    // Idle time counts from the end of the last job (every path through a job comes back here), not from its start.
+    if (busy) {
+      idleSince = Date.now();
+      busy = false;
+    }
     const job = await claim();
     if (!job) {
+      // Idle long enough: exit cleanly, and Fly stops the machine. A job queued from now on wakes it again.
+      if (stopAfter && Date.now() - idleSince > stopAfter) {
+        console.log("worker: no jobs for a while, going to sleep");
+        await pool.end().catch(() => {});
+        process.exit(0);
+      }
       await sleep(POLL_MS);
       continue;
     }
     console.log(`worker: ${job.type} job ${job.id}`);
+    busy = true;
     try {
       // An archived project is read-only: a job that was waiting when it was archived is refused, not run.
       if (await refuseIfArchived(pool, job)) {

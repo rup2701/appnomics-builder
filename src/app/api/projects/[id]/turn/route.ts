@@ -12,6 +12,7 @@ import { fileFeatureRequest } from "@/lib/feature-requests";
 import { logUsage } from "@/lib/usage";
 import { keepDraftBrief } from "@/lib/build-records";
 import type { WorkspaceState } from "@/lib/workspace/types";
+import { wakeWorker } from "@/lib/wake-worker";
 
 export const dynamic = "force-dynamic";
 // The model writes a whole brief in one reply, which can take a while.
@@ -55,6 +56,7 @@ export async function POST(req: Request, ctx: { params: Promise<{ id: string }> 
 
   if (result.action === "build") {
     const [job] = await db.insert(schema.jobs).values({ projectId: p.id, type: "build" }).returning({ id: schema.jobs.id });
+    await wakeWorker();
     jobId = job.id;
     state = { ...state, jobId };
   }
