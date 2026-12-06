@@ -15,7 +15,9 @@ export async function wakeWorker(env: NodeJS.ProcessEnv = process.env, fetcher: 
   const token = env.FLY_API_TOKEN;
   if (!token) return "skipped";
   const app = env.FLY_WORKER_APP || "appnomics-worker";
-  const headers = { Authorization: `Bearer ${token}`, "Content-Type": "application/json" };
+  // `fly tokens create deploy` prints "FlyV1 fm2_...": that whole string is the header value. An older token gets "Bearer ".
+  const auth = token.trim();
+  const headers = { Authorization: auth.startsWith("FlyV1 ") ? auth : `Bearer ${auth}`, "Content-Type": "application/json" };
   const signal = () => AbortSignal.timeout(4000);
   try {
     const r = await fetcher(`${API}/apps/${encodeURIComponent(app)}/machines`, { headers, signal: signal() });

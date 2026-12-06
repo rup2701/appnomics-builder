@@ -32,6 +32,11 @@ await test("a stopped worker is started; one already running is left alone", asy
   assert.equal(await wakeWorker(env, b.f), "awake");
   assert.equal(b.calls.length, 1);
 });
+await test("a FlyV1 deploy token is sent as it is; an older token gets Bearer", async () => {
+  const a = fly([{ id: "m1", state: "started" }]);
+  await wakeWorker({ FLY_API_TOKEN: "FlyV1 fm2_abc" } as NodeJS.ProcessEnv, a.f);
+  assert.equal(a.calls[0].auth, "FlyV1 fm2_abc");
+});
 await test("a failed start is reported, never thrown, and the job stays queued for the next try", async () => {
   assert.equal(await wakeWorker(env, fly([{ id: "m1", state: "stopped" }], 500).f), "failed");
   assert.equal(await wakeWorker(env, (async () => { throw new Error("network"); }) as typeof fetch), "failed");
