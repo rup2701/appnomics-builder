@@ -79,8 +79,10 @@ export async function POST(req: Request, ctx: { params: Promise<{ id: string }> 
     const publishing = new Set(changeMsgs(state).filter((c) => c.status === "publishing" && c.jobId).map((c) => c.jobId));
     if (running.some((r) => !publishing.has(r.id))) return fail("Something is already running on this site. Try again in a few minutes.", 409);
     const [job] = await db.insert(schema.jobs).values({ projectId: p.id, type: "site_change" }).returning({ id: schema.jobs.id });
+    // Save the card with its job first, then wake the worker: an awake worker takes the job at once and looks for that card.
+    const saved = await save(patch(base, m.id, { ...change, jobId: job.id }));
     await wakeWorker();
-    return save(patch(base, m.id, { ...change, jobId: job.id }));
+    return saved;
   };
 
   /** Attached pictures must be this project's own. Only their details are kept in the chat; the bytes stay in site_assets. */

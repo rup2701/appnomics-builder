@@ -56,8 +56,6 @@ export async function POST(req: Request, ctx: { params: Promise<{ id: string }> 
   }
 
   const [job] = await db.insert(schema.jobs).values({ projectId: p.id, type: publishOnly ? "site_publish" : "site_build" }).returning({ id: schema.jobs.id });
-  // The worker sleeps when idle: wake it for this job (best effort; the workspace's polling tries again).
-  await wakeWorker();
   const old = state.site.build;
   const build: SiteBuild = {
     ...(publishOnly ? { stage: 4, startedAt: old!.startedAt, files: old!.files, runDir: old!.runDir } : { stage: 0, startedAt: new Date().toISOString(), files: 0 }),
@@ -69,5 +67,7 @@ export async function POST(req: Request, ctx: { params: Promise<{ id: string }> 
   const msgs = state.msgs.filter((m) => !(m.kind === "bot" && isBuildFailedText(m.text)));
   const next: WorkspaceState = { ...state, msgs, phase: "build", jobId: job.id, site: { ...state.site, build } };
   await db.update(schema.projects).set({ state: next, status: "building", updatedAt: new Date() }).where(eq(schema.projects.id, p.id));
+  // The worker sleeps when idle: wake it, only once the state names the job (a worker that is awake takes the job at once).
+  await wakeWorker();
   return NextResponse.json({ state: next });
 }

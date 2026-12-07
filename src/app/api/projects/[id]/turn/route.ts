@@ -56,7 +56,6 @@ export async function POST(req: Request, ctx: { params: Promise<{ id: string }> 
 
   if (result.action === "build") {
     const [job] = await db.insert(schema.jobs).values({ projectId: p.id, type: "build" }).returning({ id: schema.jobs.id });
-    await wakeWorker();
     jobId = job.id;
     state = { ...state, jobId };
   }
@@ -65,6 +64,8 @@ export async function POST(req: Request, ctx: { params: Promise<{ id: string }> 
     .update(schema.projects)
     .set({ state, idea, title: titleFor(state, idea), status: statusFor(state), updatedAt: new Date() })
     .where(eq(schema.projects.id, p.id));
+  // Wake the worker only once the state is saved (see the build route).
+  if (jobId) await wakeWorker();
   await logUsage({
     projectId: p.id,
     jobId,

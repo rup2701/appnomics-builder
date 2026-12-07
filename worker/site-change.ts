@@ -252,6 +252,29 @@ export async function failSiteChangeMsg(db: Db, job: Job, message: string) {
 
 const run = (cmd: string, args: string[], cwd: string, env: NodeJS.ProcessEnv) => runProcess(cmd, args, { cwd, env });
 const sleep = (ms: number) => new Promise<void>((r) => setTimeout(r, ms));
+/** How many times a change job reads the state looking for its card (about a second apart) before it gives up. */
+const CARD_TRIES = 6;
+
+/**
+ * The project state and this job's change card. The route saves the card with the job's id just after it queues the job, so a
+ * worker that takes the job at once may read the state a moment before that save: read it again, a little apart, before giving up.
+ */
+export async function findChangeCard(
+  db: { query: (sql: string, params: unknown[]) => Promise<{ rows: { state?: unknown }[] }> },
+  job: { id: string; project_id: string },
+  waitMs = 1000,
+): Promise<{ state: WorkspaceState | undefined; msg: SiteChangeMsg | undefined }> {
+  let state: WorkspaceState | undefined;
+  let msg: SiteChangeMsg | undefined;
+  for (let tries = 0; tries < CARD_TRIES; tries++) {
+    const { rows } = await db.query(`SELECT state FROM projects WHERE id = $1`, [job.project_id]);
+    state = rows[0]?.state as WorkspaceState | undefined;
+    msg = state?.msgs.find((m): m is SiteChangeMsg => m.kind === "site_change" && m.jobId === job.id);
+    if (msg || !state) break;
+    await sleep(waitMs);
+  }
+  return { state, msg };
+}
 
 async function snap(appDir: string, url: string, outDir: string, anchor: string | undefined, env: NodeJS.ProcessEnv, beforeManifest?: string): Promise<boolean> {
   const script = path.join(env.WORKER_DIR ?? path.join(process.cwd(), "worker"), "snap.mjs");
@@ -320,12 +343,10 @@ export async function runSiteChange(db: Db, job: Job, env: NodeJS.ProcessEnv = p
   };
   try {
     if (!runner) return await bad("The worker cannot find the runner, so it cannot change the site.");
-    const { rows } = await db.query(`SELECT state FROM projects WHERE id = $1`, [job.project_id]);
-    const state = rows[0]?.state as WorkspaceState | undefined;
-    const msg = state?.msgs.find((m): m is SiteChangeMsg => m.kind === "site_change" && m.jobId === job.id);
+    const { state, msg } = await findChangeCard(db, job, Number(env.WORKER_CARD_WAIT_MS ?? 1000));
     const runDir = state?.site?.build?.runDir;
     const url = state?.site?.build?.url;
-    if (!msg || !runDir || !url) return await bad("This site has no saved build to change.");
+    if (!state || !msg || !runDir || !url) return await bad("This site has no saved build to change.");
     const appDir = path.join(runDir, "app");
     if (!existsSync(appDir)) return await bad("The finished site is no longer on the worker, so it cannot be changed. It has to be built again.");
     action = msg.action ?? "make";
