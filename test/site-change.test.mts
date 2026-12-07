@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { changeLimit, changesUsed, cleanInstruction, isMaking, isOpen, mergeWorkerUpdates, needsAnswer, siteIsLive, changeMsgs, MAX_REVISIONS } from "../src/lib/builder/site-change";
-import { formatTimings, instructionFor, isPlainSummary, lastFinal, ownerSummary, parseFinal, parseVerify, patchChangeMsg, plainFiles, touchesPage, pageAnchor, previewAnchor, repairInstruction, beforeFileFor, pickPreview, previewNote } from "../worker/site-change";
+import { formatTimings, findChangeCard, instructionFor, isPlainSummary, lastFinal, ownerSummary, parseFinal, parseVerify, patchChangeMsg, plainFiles, touchesPage, pageAnchor, previewAnchor, repairInstruction, beforeFileFor, pickPreview, previewNote } from "../worker/site-change";
 import { initialState } from "../src/lib/workspace/state";
 import type { WorkspaceState } from "../src/lib/workspace/types";
 
@@ -256,6 +256,20 @@ test("VIEW: footer is read as the footer (a logo change), shown with its before 
   const before = { ids: ["hero"], count: 2, prints: ["a", "b", "h", "f"] };
   const after = { n: 4, count: 2, prints: ["a", "b", "h", "F"] };
   assert.deepEqual(pickPreview("footer", before, after), { after: "after.jpg", before: "section-4.jpg", touched: 1 });
+});
+
+test("findChangeCard waits for a card the route is about to save, and gives up after a few tries", async () => {
+  const card = { id: 7, kind: "site_change", jobId: "job-1", status: "queued" };
+  const states = [{ msgs: [] }, { msgs: [] }, { msgs: [card] }];
+  let reads = 0;
+  const db = { query: async () => ({ rows: [{ state: states[Math.min(reads++, states.length - 1)] }] }) };
+  const found = await findChangeCard(db, { id: "job-1", project_id: "p1" }, 1);
+  assert.equal(found.msg?.jobId, "job-1");
+  assert.equal(reads, 3, "found on the third read");
+  let none = 0;
+  const empty = { query: async () => (none++, { rows: [{ state: { msgs: [] } }] }) };
+  assert.equal((await findChangeCard(empty, { id: "job-2", project_id: "p1" }, 1)).msg, undefined);
+  assert.equal(none, 6, "six reads, then it gives up");
 });
 
 test("repairInstruction names the approved change, quotes the failures as output, and is capped", () => {
