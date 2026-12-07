@@ -4,11 +4,11 @@ import Credentials from "next-auth/providers/credentials";
 import { cookies } from "next/headers";
 import { and, eq, isNull } from "drizzle-orm";
 import { db, schema } from "@/db";
-import { ACCESS_COOKIE, findMember, redeemForNewUser } from "@/lib/access-code";
+import { ACCESS_COOKIE, accessEnded, findMember, redeemForNewUser } from "@/lib/access-code";
 import { ensurePersonalTeam, hasTeamAccess } from "@/lib/teams";
 
 /**
- * These emails always can sign in (you). Everyone else joins with an access code (src/lib/access-code.ts) or is added to a
+ * These emails always can sign in (you). Everyone else joins with an access code on /signup (src/lib/access-code.ts) or is added to a
  * team by its owner (src/lib/teams.ts). People who sign in on their own get a personal team.
  */
 export function allowedEmails(): string[] {
@@ -63,17 +63,22 @@ export const { handlers, auth, signIn, signOut } = NextAuth({
         return true;
       }
       // A new person: the sign-in page put the code they typed in a short-lived cookie.
+      // Someone whose access ended can come back the same way, with a new code (their projects are still theirs).
       const jar = await cookies();
       const code = jar.get(ACCESS_COOKIE)?.value;
-      if (!code) return false;
-      const joined = await redeemForNewUser(email, user.name ?? null, code);
+      const joined = code ? await redeemForNewUser(email, user.name ?? null, code) : false;
       try {
-        jar.delete(ACCESS_COOKIE);
+        if (code) jar.delete(ACCESS_COOKIE);
       } catch {
         /* the cookie expires by itself after ten minutes */
       }
-      if (joined) await ensurePersonalTeam(email);
-      return joined;
+      if (joined) {
+        await ensurePersonalTeam(email);
+        return true;
+      }
+      // Say why: access that ran out reads differently from an email we do not know.
+      if (await accessEnded(email)) return "/signin?error=AccessEnded";
+      return false;
     },
   },
 });

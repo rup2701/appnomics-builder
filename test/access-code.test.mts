@@ -130,6 +130,24 @@ await test("a person already on the list is not charged a use when they typed a 
   assert.deepEqual(await ac.checkCode(code), { ok: true });
 });
 
+await test("access from a code with days ends after them, and a new code brings the person back", async () => {
+  const trial = await makeCode("trial", { accessDays: 90, projectLimit: 1 });
+  assert.deepEqual(await ac.checkCode(trial), { ok: true, accessDays: 90, projectLimit: 1 });
+  assert.equal(await ac.redeemForNewUser("trial@example.com", null, trial), true);
+  const m = await ac.findMember("trial@example.com");
+  assert.ok(m?.accessUntil && m.accessUntil > new Date(Date.now() + 89 * 86_400_000));
+  assert.equal(await ac.projectLimitFor(m!.id), 1);
+  assert.equal(await ac.accessEnded("trial@example.com"), false);
+  await db.update(schema.users).set({ accessUntil: new Date(Date.now() - 1000) }).where(eq(schema.users.email, "trial@example.com"));
+  assert.equal(await ac.findMember("trial@example.com"), null);
+  assert.equal(await ac.accessEnded("trial@example.com"), true);
+  const again = await makeCode("renew");
+  assert.equal(await ac.redeemForNewUser("trial@example.com", null, again), true);
+  const back = await ac.findMember("trial@example.com");
+  assert.ok(back && back.accessUntil === null);
+  assert.equal(await ac.accessEnded("trial@example.com"), false);
+});
+
 await pool.end();
 console.log(failed ? `${failed} failed` : "all passed");
 process.exit(failed ? 1 : 0);

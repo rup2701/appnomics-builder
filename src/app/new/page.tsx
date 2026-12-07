@@ -11,6 +11,7 @@ import { COMPANY_OPENER } from "@/lib/agents/company-interviewer";
 import { logUsage } from "@/lib/usage";
 import { statusFor, titleFor } from "@/lib/projects";
 import { currentTeamId } from "@/lib/teams";
+import { mayStartProject } from "@/lib/builds";
 
 export const dynamic = "force-dynamic";
 
@@ -50,6 +51,8 @@ export default async function New({ searchParams }: { searchParams: Promise<{ id
       .limit(1);
     if (recent) redirect(`/projects/${recent.id}`);
   }
+  // A code can cap how many projects a team starts (a free trial gives one). Checked before Scout is asked anything.
+  if (!(await mayStartProject(teamId))) redirect("/projects?notice=project_limit");
 
   let state = kind === "site" ? siteStart(pack, Boolean(idea)) : initialState(idea || undefined);
   let usage: { model: string; inputTokens: number; outputTokens: number; costUsd: number } | undefined;

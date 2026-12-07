@@ -13,6 +13,10 @@ export const accessCodes = pgTable("access_codes", {
   uses: integer("uses").notNull().default(0),
   /** Site builds each person who joined with this code may start. Null means the global SITE_BUILD_LIMIT applies. */
   buildLimit: integer("build_limit"),
+  /** Days of access each person gets from the day they join with this code. Null means no end. */
+  accessDays: integer("access_days"),
+  /** Projects the team of each person who joined with this code may create. Null means no cap. */
+  projectLimit: integer("project_limit"),
   expiresAt: timestamp("expires_at", { withTimezone: true }),
   revokedAt: timestamp("revoked_at", { withTimezone: true }),
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
@@ -24,6 +28,8 @@ export const users = pgTable("users", {
   name: text("name"),
   /** The code this person joined with. Null for people on ALLOWED_EMAILS. */
   accessCodeId: uuid("access_code_id").references(() => accessCodes.id),
+  /** When this person's access ends, set from the code's accessDays when they join. Null means no end. */
+  accessUntil: timestamp("access_until", { withTimezone: true }),
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
 });
 
