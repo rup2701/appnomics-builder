@@ -30,6 +30,7 @@ const one = (v: string | string[] | undefined) => (Array.isArray(v) ? v[0] : v) 
 /** The line at the top after Archive or Restore. Built from a code and the owner's own rows, never from text in the address. */
 async function noticeText(notice: string, projectId: string, rows: Row[]): Promise<{ text: string; warn: boolean } | null> {
   if (notice === "archived") return { text: "Archived. It is read-only now, and its site keeps running. You can find it under Archived.", warn: false };
+  if (notice === "project_limit") return { text: "You have started all the projects your access includes. To start another, write to us and we will set it up.", warn: false };
   if (notice === "restored") return { text: "Restored. You can change it again.", warn: false };
   if (notice === "busy" || notice === "not_found") return { text: archiveResultText({ ok: false, reason: notice }), warn: true };
   if (notice === "taken") {

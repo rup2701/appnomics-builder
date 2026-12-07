@@ -22,8 +22,8 @@ export async function ensurePersonalTeam(email: string): Promise<void> {
 
 /**
  * Whether this email may sign in as a member of someone else's team: they were added to a team whose owner can still sign in
- * on their own (on ALLOWED_EMAILS, or joined with an access code that is not revoked). Revoking the owner's code ends the
- * access of the people they added too.
+ * on their own (on ALLOWED_EMAILS, or joined with an access code that is not revoked and whose access has not ended).
+ * Revoking the owner's code, or the end of the owner's access, ends the access of the people they added too.
  */
 export async function hasTeamAccess(email: string, allowed: string[]): Promise<boolean> {
   const { rows } = await db.execute(sql`
@@ -34,7 +34,7 @@ export async function hasTeamAccess(email: string, allowed: string[]): Promise<b
       JOIN users o ON o.id = t.owner_id
       LEFT JOIN access_codes c ON c.id = o.access_code_id
      WHERE u.email = ${email} AND tm.role = 'member'
-       AND ((o.access_code_id IS NOT NULL AND c.revoked_at IS NULL) OR lower(o.email) = ANY(${allowed}::text[]))
+       AND ((o.access_code_id IS NOT NULL AND c.revoked_at IS NULL AND (o.access_until IS NULL OR o.access_until > now())) OR lower(o.email) = ANY(${allowed}::text[]))
      LIMIT 1`);
   return rows.length > 0;
 }

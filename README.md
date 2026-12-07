@@ -5,7 +5,7 @@ The web app where a person describes a website, chats with Scout, approves a pla
 New here? Read `ARCHITECTURE.md` first (ten minutes), then this page.
 
 ## What works today
-- Sign in with Google, invite-only (`ALLOWED_EMAILS` or an access code from `npm run code`).
+- Sign in with Google, invite-only (`ALLOWED_EMAILS` or an access code from `npm run code`). New people create their account on `/signup` with a code, or the invite link the script prints (`/signup?code=…`); returning people use `/signin`. A code can give a set number of days (`--access 90`) and projects (`--projects 1`).
 - Three site kinds: waitlist website, website for an existing product, restaurant website (the last two behind switches).
 - Scout: an interview that reads the person's existing website, asks only what is missing, shows a plan card, builds, and shows a ready card with a check list.
 - After launch: change requests, preview, publish, undo (waitlist and showcase sites).
