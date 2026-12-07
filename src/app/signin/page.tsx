@@ -1,5 +1,6 @@
 import { redirect } from "next/navigation";
 import Link from "next/link";
+import Image from "next/image";
 import { AuthError } from "next-auth";
 import { devLoginEnabled, signIn } from "@/auth";
 import { REQUEST_ACCESS_HREF } from "@/lib/brand";
@@ -11,7 +12,7 @@ import { afterSignIn, withArrival, type Arrival } from "@/lib/auth-links";
 export const dynamic = "force-dynamic";
 
 /**
- * Sign in, for people who already have an account: only the ways to sign in, centred, nothing else on the page.
+ * Sign in, for people who already have an account: the logo in the corner and the ways to sign in, centred, nothing else.
  * New people create their account on /signup with their access code.
  */
 export default async function SignIn({ searchParams }: { searchParams: Promise<Arrival & { error?: string }> }) {
@@ -41,7 +42,8 @@ export default async function SignIn({ searchParams }: { searchParams: Promise<A
   }
 
   return (
-    <main className="flex min-h-[100dvh] items-center justify-center px-4 py-16">
+    <main className="relative flex min-h-[100dvh] items-center justify-center px-4 py-16">
+      <Image src="/images/appnomics-logo.svg" height={24} width={132} alt="Appnomics" className="absolute left-6 top-6 h-6 sm:left-10 sm:top-8" />
       <div className="w-full max-w-[22rem] text-center">
         <h1 className="text-3xl leading-tight">Sign in</h1>
         {error && (
