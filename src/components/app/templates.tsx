@@ -163,7 +163,7 @@ export const SITE_TEMPLATES: Template[] = [
   },
 ];
 
-/** The app itself, for the Mobile app and SaaS pills. Not available yet: shown greyed, not clickable, with no date and no form. A card may still link a demo (Joyride). */
+/** The app itself, for the Mobile app and SaaS pills. Not available yet: shown grayed, not clickable, with no date and no form. A card may still link a demo (Joyride). */
 export const APP_TEMPLATES: Template[] = [
   {
     id: "mobile-app",

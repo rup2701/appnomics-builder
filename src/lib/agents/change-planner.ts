@@ -192,7 +192,7 @@ export function sectionsOf(brief: Record<string, unknown> | null | undefined): s
 export function pageContentOf(brief: Record<string, unknown> | null | undefined, max = 3500): string {
   if (isLocalBrief(brief)) return localContent(brief!).slice(0, max);
   if (isCompanyBrief(brief)) {
-    // Each section's heading, its page, its first line and its card names: enough to recognise a section by what it says.
+    // Each section's heading, its page, its first line and its card names: enough to recognize a section by what it says.
     const c = (brief as CompanyBriefLike).content ?? {};
     const text = (c.sections ?? []).map((s) => `${s.from ?? "/"} "${s.heading}": ${(s.text?.[0] ?? "").slice(0, 140)}${s.items?.length ? ` [cards: ${s.items.map((i) => i.name).join(", ").slice(0, 160)}]` : ""}`).join("\n");
     return text.length > max ? text.slice(0, max) + " …" : text;

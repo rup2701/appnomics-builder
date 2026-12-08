@@ -5,7 +5,7 @@ How we design Appnomics (the Builder and Scout) and every site built with the Bu
 Read through Don Norman (The Design of Everyday Things): prompt-based design has a wide **gulf of execution** (what can I do, and how do I say it?) and a wide **gulf of evaluation** (what did the system understand, and what state is it in?). An empty chat box or a blank canvas is a void: when affordances are invisible, the interface fails.
 
 ## 1. Radical visibility and discoverability (closing the gulf of execution)
-Controls and capabilities must be visible, so people never guess or memorise syntax.
+Controls and capabilities must be visible, so people never guess or memorize syntax.
 - Move away from the empty, blank-slate prompt. Use contextual ghost prompts, interactive micro-suggestions and live modular chips inside the viewport.
 - Do not wait for the owner to discover they can say "Change Our story section to take the whole width". Expose live levers: when they hover a block, show the prompt triggers, for example [Click to redesign layout, adjust padding, or swap background].
 - Show the grammar of interaction before they type a word.
@@ -19,6 +19,9 @@ People must see at once what the system understood from their prompt and what it
 ## 3. Constraints as guides (signifiers)
 Good design uses constraints to lead people to valid actions without a manual.
 - Use natural mapping and prompt constraints. Rather than letting vague or broken commands end in errors, auto-complete or suggest structural changes as they type (Layout, Typography, Spacing, Color).
+
+## Language
+American English for now: color, center, gray, organize, favorite. It applies to the Builder, Scout and every word we or the model write on a site. The owner's own words keep their spelling. Another locale only when the site's locale setting says so.
 
 ## The aim
 Prompt-based design stops feeling like a black-box magic trick and starts feeling like direct manipulation, done through natural language instead of a mouse click.

@@ -147,7 +147,7 @@ export function checklist(brief: Record<string, unknown>): string[] {
     ];
   }
   if (kind === "local-business") {
-    // A restaurant site is a template: what was not given is either a labelled placeholder on the page or left out. The wording depends on whether there is a website.
+    // A restaurant site is a template: what was not given is either a labeled placeholder on the page or left out. The wording depends on whether there is a website.
     const nf = (brief.not_found as string[] | undefined) ?? [];
     const fromSite = typeof brief.source_url === "string" && brief.source_url.length > 0;
     const scaffold = (brief.page_plan as { scaffold?: boolean } | undefined)?.scaffold === true;
@@ -183,7 +183,7 @@ export function checklist(brief: Record<string, unknown>): string[] {
   }
   items.push("The headline, benefits and thank-you wording were drafted for you. Read them and change anything that isn't right.");
   items.push("Images are designed placeholders. Image uploads need a Blob store connected to the site's Vercel project; until then the owner area says uploads are not available.");
-  items.push("The site starts with sample sign-ups, labelled as samples. Delete them in the owner area before real use.");
+  items.push("The site starts with sample sign-ups, labeled as samples. Delete them in the owner area before real use.");
   return items;
 }
 

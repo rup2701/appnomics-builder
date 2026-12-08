@@ -87,7 +87,7 @@ const good = JSON.parse(SITE_EXAMPLE_BRIEF);
   assert.match(bots(r.state).at(-1)!, /Sorry/);
   ok("repeated invalid briefs are not saved");
 
-  // 7. A model failure keeps the person's message and apologises.
+  // 7. A model failure keeps the person's message and apologizes.
   ai = makeSiteInterviewer(async () => { throw new Error("503"); }, "fake");
   r = await ai.turn(start(), "hello");
   assert.ok(r.state.msgs.some((x) => x.kind === "user"));

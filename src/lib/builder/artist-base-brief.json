@@ -75,14 +75,14 @@
     "exhibitions_and_press": "A plain list by year: exhibitions, awards, press. Owner can add, edit and remove entries.",
     "commissions": {
       "page": "Explains how commissions work (sample wording) and has an inquiry form: name, email, what they have in mind, rough size and budget range.",
-      "behaviour": "The inquiry is stored and the visitor sees a thank-you message. Nothing is sent. The owner sees the inquiries in the owner area.",
+      "behavior": "The inquiry is stored and the visitor sees a thank-you message. Nothing is sent. The owner sees the inquiries in the owner area.",
       "note": "This is a form on a public page. The specs say the contact page has no form; the brief wins for this page."
     },
     "work_page": "A work's page has the images large with the details beside them (title, year, medium, size, series, note). For an Available work it shows the price, options if any, quantity and Add to cart. For the other statuses it shows the status instead and no buy button. Previous and next links move within the series, or through all works.",
     "series_page": "The series title and text, then its works in the same grid as the home page.",
     "newsletter": {
       "note": "Subscribers are people who want to hear about new work.",
-      "behaviour": "Subscribing stores the email address once (the same address twice is accepted with the same thank-you, without a duplicate). The owner sees the subscriber list in the owner area, newest first, and can download it as a CSV file. Unsubscribing and sending are not in this version."
+      "behavior": "Subscribing stores the email address once (the same address twice is accepted with the same thank-you, without a duplicate). The owner sees the subscriber list in the owner area, newest first, and can download it as a CSV file. Unsubscribing and sending are not in this version."
     }
   },
   "look": {

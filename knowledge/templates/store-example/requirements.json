@@ -238,7 +238,7 @@
         "The strip is the last section on the home page, directly above the footer.",
         "It shows four items, each with an icon, a heading and a short description.",
         "The returns item states the 30-day window and links to the returns page.",
-        "The shipping item states the free-shipping threshold and the flat rate below it, labelled as a demo estimate, and the values match checkout.",
+        "The shipping item states the free-shipping threshold and the flat rate below it, labeled as a demo estimate, and the values match checkout.",
         "The contact item states the two-business-day reply time and links to the contact page.",
         "Four across on wide screens, two across on tablets, one column on phones, with no horizontal overflow at 375 px.",
         "Icons are decorative (hidden from assistive technology) and no claim is made about years trading or customer counts."

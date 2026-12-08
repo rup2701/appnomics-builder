@@ -12,7 +12,7 @@ export type Review = { before: string; sections: ReviewSection[]; after: string 
 const LABEL = /^\*\*([^*\n]{1,40}?):?\*\*:?\s*(.*)$/;
 const BULLET = /^\s*[-•]\s+/;
 
-/** The review in a message, or null when the message is not one: at least three labelled sections, or a headline and one more. */
+/** The review in a message, or null when the message is not one: at least three labeled sections, or a headline and one more. */
 export function parseReview(text: string): Review | null {
   const before: string[] = [];
   const after: string[] = [];
@@ -30,7 +30,7 @@ export function parseReview(text: string): Review | null {
       after.length = 0;
       continue;
     }
-    // A list on its own, right after a labelled paragraph, belongs to that section.
+    // A list on its own, right after a labeled paragraph, belongs to that section.
     const last = sections.at(-1);
     if (last && !after.length && lines.every((l) => BULLET.test(l))) {
       last.items.push(...lines.map((l) => l.replace(BULLET, "").trim()));

@@ -84,7 +84,7 @@ export function importToBrief(base: Brief, r: ImportResult, consent: Consent): {
       "Not for sale (stays visible, cannot be bought)",
     ],
     mode: "provided",
-    note: "These are the owner's real works, copied from their website. They are not samples and must not be labelled as samples. A work with no status or no price is shown without a buy button until the owner sets them.",
+    note: "These are the owner's real works, copied from their website. They are not samples and must not be labeled as samples. A work with no status or no price is shown without a buy button until the owner sets them.",
     works,
     ...(r.catalog.some((w) => w.kind === "print")
       ? { prints_found: "The site sells prints. A work with kind print is a print, listed on the site's prints page; print_of names the original it comes from. A price with price_from true is the site's starting price (from $50.00): the size and paper options and their prices are the owner's to set, so none are made up." }

@@ -124,9 +124,9 @@ export const CompanyContent = z.object({
     src: ImageSource, role: z.string().max(30), use: z.boolean(), note: z.string().max(200).optional(), file: PhotoPath.optional(), alt: z.string().max(200).optional(),
     /** Where the owner wants it, for example what-we-do/top. */
     place: z.string().max(60).optional(),
-    /** Stock the owner chose: the licence and the credit shown under it. */
+    /** Stock the owner chose: the license and the credit shown under it. */
     license: z.string().max(120).optional(), credit: z.string().max(120).optional(),
-  }).refine((i) => i.role !== "stock" || !i.use || (Boolean(i.license) && Boolean(i.credit)), { message: "a stock picture in use needs its licence and a credit" })).max(120),
+  }).refine((i) => i.role !== "stock" || !i.use || (Boolean(i.license) && Boolean(i.credit)), { message: "a stock picture in use needs its license and a credit" })).max(120),
 });
 export type CompanyContentT = z.infer<typeof CompanyContent>;
 

@@ -199,14 +199,14 @@ nav a{color:var(--muted);text-decoration:none;font-size:var(--fs-label);font-wei
 .hero{padding:var(--sp-now) 0}
 .hero .wrap{display:grid;gap:var(--hero-gap);align-items:center}
 .hero.split .wrap{grid-template-columns:1.05fr 1fr}
-.hero.centred .wrap{text-align:center;justify-items:center}
+.hero.centered .wrap{text-align:center;justify-items:center}
 h1,h2{font-family:var(--font-heading);font-weight:var(--w-headline);margin:0}
 h1{font-size:var(--fs-hero-now);letter-spacing:var(--tr-hero);line-height:var(--lh-hero)}
 h1 em{font-style:normal;color:var(--accent-text)}
 h2{font-size:var(--fs-section-now);letter-spacing:var(--tr-section);line-height:var(--lh-section)}
 .lead{margin:var(--heading-gap) 0 var(--hero-gap);color:var(--muted);max-width:var(--text-max)}
 .actions{display:flex;flex-wrap:wrap;gap:var(--gap-small)}
-.hero.centred .actions{justify-content:center}
+.hero.centered .actions{justify-content:center}
 .stack{position:relative;min-height:var(--stack-h);display:grid;place-items:center}
 .sample-card{position:absolute;width:var(--sample-w);max-width:100%;padding:var(--gap);border-radius:var(--r-card);background:var(--surface);border:var(--line) solid var(--border);box-shadow:var(--shadow);text-align:left}
 .sample-card.s1{transform:translate(calc(var(--stack-shift) * -1),calc(var(--stack-shift) * -1)) rotate(var(--tilt-1))}
@@ -277,7 +277,7 @@ ${BENTO_CSS}
 /**
  * Columns for a grid of equal cards: never four in one row (RP, 20 November). Four make a 2x2; two and three sit side by
  * side; five or more run three to a row. A phone always shows one column. A two-column grid is narrower (at most 740 px,
- * centred), so a 2x2 of short cards does not stretch across the page.
+ * centered), so a 2x2 of short cards does not stretch across the page.
  */
 export const cardColumns = (n: number) => (n <= 1 ? 1 : n === 2 || n === 4 ? 2 : 3);
 
@@ -402,7 +402,7 @@ export function renderTile(db: DesignBrief, brief: Rec, t: DesignTokens): string
   const cta = str((hero.cta as Rec | undefined)?.label) || str(navButton?.label);
   const second = str((hero.secondary_cta as Rec | undefined)?.label);
   const split = t.direction.heroLayout === "split";
-  const heroHtml = `<section class="hero ${split ? "split" : "centred"}"><div class="wrap"><div><h1>${headline(str(hero.headline))}</h1>${str(hero.subheadline) ? `<p class="lead">${esc(str(hero.subheadline))}</p>` : ""}<div class="actions">${cta ? `<a class="btn caps" href="#">${esc(cta)}</a>` : ""}${second ? `<a class="btn ghost caps" href="#">${esc(second)}</a>` : ""}</div></div>${heroVisual(db, t)}</div></section>`;
+  const heroHtml = `<section class="hero ${split ? "split" : "centered"}"><div class="wrap"><div><h1>${headline(str(hero.headline))}</h1>${str(hero.subheadline) ? `<p class="lead">${esc(str(hero.subheadline))}</p>` : ""}<div class="actions">${cta ? `<a class="btn caps" href="#">${esc(cta)}</a>` : ""}${second ? `<a class="btn ghost caps" href="#">${esc(second)}</a>` : ""}</div></div>${heroVisual(db, t)}</div></section>`;
 
   const body = sectionOrder(brief)
     .filter((type) => !["hero", "footer"].includes(type))

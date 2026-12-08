@@ -159,7 +159,7 @@ function lookLine(a: CompanyAnswers): string {
   return `${dir}: ${type}, ${accent}, ${ICON_PHRASE[a.icons ?? "line"]}${light}`;
 }
 
-/** The labelled summary the owner reviews before anything is saved. */
+/** The labeled summary the owner reviews before anything is saved. */
 export function summary(f: Facts, a: CompanyAnswers): string {
   const lines = [`Here's the brief for ${f.name}:`, "", `- What you do: ${a.vertical ?? "(not given)"}`];
   if (a.serves?.length) lines.push(`- Your customers: ${list(a.serves)}`);

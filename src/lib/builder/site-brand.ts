@@ -173,7 +173,7 @@ export function describeBrand(b: SiteBrand): string {
 /** A color's everyday name from its hue, for "a blue accent". */
 export function colorWord(hex: string): string {
   const { h, c, l } = hexToOklch(hex);
-  if (c < 0.04) return l > 0.6 ? "light grey" : "dark grey";
+  if (c < 0.04) return l > 0.6 ? "light gray" : "dark gray";
   // OKLCH hues: red near 25, orange 55, yellow 105, green 145, teal 190, blue 260, purple 305, pink 350.
   const names: [number, string][] = [[40, "red"], [75, "orange"], [125, "yellow"], [170, "green"], [215, "teal"], [280, "blue"], [325, "purple"], [355, "pink"], [360, "red"]];
   return names.find(([max]) => h < max)![1];

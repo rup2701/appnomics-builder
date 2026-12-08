@@ -37,9 +37,9 @@ export function readContactForm($: cheerio.CheerioAPI, pagePath: string): SiteFo
       if (tag === "input" && !["text", "email", "tel", "url", "number", ""].includes(inputType)) return; // hidden, submit, checkbox, file and the like
       if (/website|url|honeypot|hp_|bot/i.test($el.attr("name") ?? "") && $el.attr("tabindex") === "-1") return;
       const id = $el.attr("id");
-      const labelled = id ? clean($(`label[for="${id}"]`).first().text()) : "";
+      const labeled = id ? clean($(`label[for="${id}"]`).first().text()) : "";
       const wrapped = clean($el.closest("label").clone().children("input,select,textarea").remove().end().text());
-      const label = (labelled || wrapped || clean($el.attr("placeholder")) || clean($el.attr("aria-label")) || humanize($el.attr("name") ?? "")).replace(/\s*\*$/, "").slice(0, 80);
+      const label = (labeled || wrapped || clean($el.attr("placeholder")) || clean($el.attr("aria-label")) || humanize($el.attr("name") ?? "")).replace(/\s*\*$/, "").slice(0, 80);
       if (!label) return;
       const type: FormField["type"] = tag === "select" ? "select" : tag === "textarea" ? "textarea" : inputType === "email" ? "email" : inputType === "tel" ? "tel" : "text";
       let name = keyOf($el.attr("name") || label);

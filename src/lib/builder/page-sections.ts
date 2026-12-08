@@ -3,7 +3,7 @@ import { safeFetchHtml, type FetchDeps } from "./safe-fetch";
 
 /**
  * The sections of a built page as the owner sees them, top to bottom, for Scout's change planner: each section's heading, what
- * kind of block it is, its id, and whether it sits on the accent color or a grey band. Read from the live page, so a request
+ * kind of block it is, its id, and whether it sits on the accent color or a gray band. Read from the live page, so a request
  * that names a section ("the Fast-track MVP section") is matched to that section and not to a guess.
  *
  * Code reads; nothing here is written by a model. A page that cannot be read gives an empty list, and the planner then uses
@@ -30,7 +30,7 @@ export function pageSections(html: string): string[] {
     const block = s.attr("data-block");
     const id = s.attr("id");
     const cls = ` ${s.attr("class") ?? ""} `;
-    const look = /\s(bg-accent|on-accent)\s/.test(cls) ? "on the accent color" : /\sbg-band\s/.test(cls) ? "on a light grey band" : "";
+    const look = /\s(bg-accent|on-accent)\s/.test(cls) ? "on the accent color" : /\sbg-band\s/.test(cls) ? "on a light gray band" : "";
     const what = s.attr("data-closing") === "true" ? "the closing call to action" : block ? BLOCK_WORDS[block] ?? block : "";
     const facts = [what, id ? `id #${id}` : "", look].filter(Boolean).join(", ");
     out.push(`${i + 1}. ${heading ? `"${heading}"` : "(no heading)"}${facts ? ` (${facts})` : ""}`);

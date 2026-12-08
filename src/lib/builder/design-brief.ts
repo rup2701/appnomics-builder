@@ -244,7 +244,7 @@ Rules:
 14. A line with a number quotes text that holds that number. Plans first: a plan's quote holds its price. If the plan names and the prices are on different lines of the owner's message, quote the line that holds the price, and if the length is on yet another line, give it as length_quote.
 15. about: tag every owner fact, message and gap with what it is about, from this list only: ${ABOUT.join(", ")}. A plan states plans, prices and lengths. Where a button or the Sign in link goes, when it is not set yet, is about links: a line that says a button or Sign in exists is about main_button, sign_in or buttons, and does not settle where it goes. Code adds the gaps for links not set yet; do not write them. When the owner said all (sports, leagues, services) without naming them, a line saying all is about coverage, and which ones by name is a gap about named_items. A line may not state what a gap leaves open: a gap and a line with the same about (other aside) is a conflict. Either the fact is known and there is no gap, or it is open and no line states it.
 16. One line per fact. A claim about both or all plans quotes text that covers them all (often the approved review), never one plan's line; when two lines say the same thing, merge them into the one with the better quote.
-17. Messages to lead with: text is the quote itself, word for word, with paraphrase false. When you reword it, set paraphrase true; it is labelled paraphrase on the page.
+17. Messages to lead with: text is the quote itself, word for word, with paraphrase false. When you reword it, set paraphrase true; it is labeled paraphrase on the page.
 18. Betting, health and money products: we advise leaving Testimonials out, and code adds that care rule and its question for the owner. The care rule wins over a Testimonials section the owner approved, until the owner says otherwise. Never write sample testimonials or a rule that keeps them as samples.
 19. Plain, short words, in American spelling (for example color and center). The readers are a build agent and the owner, who is not technical.
 
@@ -608,7 +608,7 @@ export function checkDesignBrief(db: DesignBrief, messages: InterviewMessage[], 
     }
   }
 
-  // Messages to lead with are the quote itself, or labelled paraphrase.
+  // Messages to lead with are the quote itself, or labeled paraphrase.
   const bareWords = (t: string) => t.toLowerCase().replace(/[‘’ʼ]/g, "'").replace(/[^\p{L}\p{N}]+/gu, "");
   db.messages.forEach((x, i) => {
     if (!x.paraphrase && bareWords(x.text) !== bareWords(x.quote)) problems.push(`messages[${i}] "${x.text}" is not its quote "${x.quote}". Use the quote itself, or set paraphrase true.`);
