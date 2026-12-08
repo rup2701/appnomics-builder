@@ -279,7 +279,7 @@
     "style": {
       "direction": "not chosen by the owner. The builder used a warm, contemporary craft look.",
       "options_to_offer": ["modern", "contemporary", "antique"],
-      "what_each_changes": ["typefaces", "colour palette", "corner radius and borders", "image treatment", "ornament and texture", "copy tone"]
+      "what_each_changes": ["typefaces", "color palette", "corner radius and borders", "image treatment", "ornament and texture", "copy tone"]
     }
   },
   "design_principles": [

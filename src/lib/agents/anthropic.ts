@@ -1,5 +1,6 @@
 import type { Complete } from "./model-interviewer";
 import { usageOf } from "./prices";
+import { withLanguage } from "./language";
 
 /**
  * Minimal Anthropic Messages API call with one tool, so the reply is structured input
@@ -21,7 +22,7 @@ export function anthropicComplete(opts: { apiKey: string; model: string; timeout
       body: JSON.stringify({
         model: opts.model,
         max_tokens: opts.maxTokens ?? 1200,
-        system: [{ type: "text", text: system, cache_control: { type: "ephemeral" } }],
+        system: [{ type: "text", text: withLanguage(system), cache_control: { type: "ephemeral" } }],
         messages: [{ role: "user", content: user }],
         tools: [tool],
         // Some models reject a forced tool call, so let the model choose; the system prompt says to call the tool every turn.
@@ -62,7 +63,7 @@ export function anthropicChat(opts: { apiKey: string; model: string; timeoutMs?:
       body: JSON.stringify({
         model: opts.model,
         max_tokens: 8000,
-        system: [{ type: "text", text: system, cache_control: { type: "ephemeral" } }],
+        system: [{ type: "text", text: withLanguage(system), cache_control: { type: "ephemeral" } }],
         messages,
         tools,
         tool_choice: { type: "auto" },

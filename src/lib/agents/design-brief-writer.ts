@@ -17,6 +17,7 @@ import {
   type QuoteCheck,
 } from "@/lib/builder/design-brief";
 import { costOf, type TokenUsage } from "./prices";
+import { withLanguage } from "./language";
 
 // One price table for every Builder call (src/lib/agents/prices.ts). Exported again here for the callers that import it from this file.
 export { costOf, type TokenUsage };
@@ -46,7 +47,7 @@ export function anthropicToolCall(opts: { apiKey: string; timeoutMs?: number; ma
       body: JSON.stringify({
         model,
         max_tokens: opts.maxTokens ?? 8000,
-        system: [{ type: "text", text: system, cache_control: { type: "ephemeral" } }],
+        system: [{ type: "text", text: withLanguage(system), cache_control: { type: "ephemeral" } }],
         messages,
         tools: [tool],
         // The system prompt says to call the tool; a reply without it is retried like any other failure.

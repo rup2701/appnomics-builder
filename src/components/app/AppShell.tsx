@@ -13,7 +13,7 @@ export type NavId = (typeof NAV)[number]["id"];
 
 /**
  * The frame for the builder's main pages: a sidebar on a wide screen, a top bar on a phone. The project workspace has its own
- * header and does not use this. On a wide screen the sidebar and the page are white cards on the grey background, like the
+ * header and does not use this. On a wide screen the sidebar and the page are white cards on the gray background, like the
  * chat and preview panels in the project workspace. Both stay within the window; the page card scrolls inside.
  */
 export default function AppShell({ active, email, children }: { active: NavId; email: string | null; children: ReactNode }) {

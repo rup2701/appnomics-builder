@@ -462,7 +462,7 @@ function images(snap: Pick<SiteSnapshot, "images">): CompanyContentT["images"] {
 
 /**
  * A picture from the site the owner can say yes to: not a logo, and not a website builder's stock picture (GoDaddy's /stock/
- * library), whose licence belongs to that builder and does not come with the words.
+ * library), whose license belongs to that builder and does not come with the words.
  */
 export const isOwnSitePicture = (i: { src: string; role?: string }) => (i.role ?? "picture") === "picture" && /^https:\/\//.test(i.src) && !/\.svg\b/i.test(i.src) && !/\/stock\//.test(i.src);
 

@@ -96,7 +96,7 @@ import { isQuestion } from "../src/lib/builder/site-change";
   </main><footer>CreativeGray</footer></body></html>`;
   assert.deepEqual(pageSections(html), [
     `1. "From Napkin Sketch to Launch in 12 Weeks" (the opening (hero), id #top)`,
-    `2. "AI-Driven, Scalable Digital Experiences." (a section, on a light grey band)`,
+    `2. "AI-Driven, Scalable Digital Experiences." (a section, on a light gray band)`,
     `3. "Fast-track MVP. AI-Powered Acceleration." (a section, id #fast-track, on the accent color)`,
     `4. "Your Idea. AI-Accelerated Pixels." (the closing call to action, on the accent color)`,
     "5. the footer",

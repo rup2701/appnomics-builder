@@ -12,7 +12,7 @@ import { afterSignIn, withArrival, type Arrival } from "@/lib/auth-links";
 export const dynamic = "force-dynamic";
 
 /**
- * Sign in, for people who already have an account: the logo in the corner and the ways to sign in, centred, nothing else.
+ * Sign in, for people who already have an account: the logo in the corner and the ways to sign in, centered, nothing else.
  * New people create their account on /signup with their access code.
  */
 export default async function SignIn({ searchParams }: { searchParams: Promise<Arrival & { error?: string }> }) {
