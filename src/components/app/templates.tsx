@@ -76,7 +76,7 @@ export const SITE_TEMPLATES: Template[] = [
     caption: "Waitlist site",
     text: "A waitlist website for ___, with a product overview, features and a signup form.",
     demos: [
-      { label: "Joyride", url: "https://joyride-opus.appnomics.live/" },
+      { label: "Joyride", url: "https://joyride.appnomics.live/" },
       { label: "Ksandra", url: "https://ksandra.appnomics.live/" },
       { label: "Tidewell Ring", url: "https://tidewell-ring.appnomics.live/" },
     ],
