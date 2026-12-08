@@ -170,7 +170,7 @@ export const APP_TEMPLATES: Template[] = [
     caption: "Simple mobile app",
     text: "",
     image: "/images/joyride-app.png",
-    demos: [{ label: "Joyride", url: "https://joyride.appnomics.live" }],
+    demos: [{ label: "Joyride", url: "https://joyride-mobile.appnomics.live" }],
     soon: true,
     art: (
       <div className="flex h-full items-center justify-center bg-violet-50 p-5 sm:p-8">
