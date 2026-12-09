@@ -3,7 +3,7 @@ import Link from "next/link";
 import Image from "next/image";
 import { AuthError } from "next-auth";
 import { devLoginEnabled, signIn } from "@/auth";
-import { REQUEST_ACCESS_HREF } from "@/lib/brand";
+import { KEEP_BUILDING_HREF } from "@/lib/brand";
 import { getUser } from "@/lib/session";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -53,7 +53,7 @@ export default async function SignIn({ searchParams }: { searchParams: Promise<A
               {error === "AccessEnded" ? (
                 <>
                   Your free access has ended. To keep building,{" "}
-                  <a href={REQUEST_ACCESS_HREF} className="underline underline-offset-4">
+                  <a href={KEEP_BUILDING_HREF} className="underline underline-offset-4">
                     write to us
                   </a>{" "}
                   or enter a new code on{" "}
