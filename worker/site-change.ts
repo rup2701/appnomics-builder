@@ -17,6 +17,7 @@ import path from "node:path";
 import { heroShot, parseSummary, runProcess, tail, type Db, type Job } from "./site-build";
 import { notifyBuildEnd, projectLink } from "../src/lib/notify";
 import type { Msg, WorkspaceState } from "../src/lib/workspace/types";
+import { webpToJpeg } from "../src/lib/builder/site-assets";
 
 export type SiteChangeMsg = Extract<Msg, { kind: "site_change" }>;
 export type ChangeResult = { ok: boolean; error?: string };
@@ -502,6 +503,8 @@ export async function runSiteChange(db: Db, job: Job, env: NodeJS.ProcessEnv = p
         const { rows: found } = await db.query(`SELECT bytes FROM site_assets WHERE id = $1 AND project_id = $2`, [a.id, job.project_id]);
         if (!found[0]) return await bad("An attached picture is no longer saved, so the change was not made. Please attach it again.");
         await writeFile(path.join(artDir, `${a.id}.webp`), found[0].bytes as Buffer);
+        // A JPEG copy for share images: LinkedIn does not show WebP. Best effort; the change goes on without it.
+        await webpToJpeg(found[0].bytes as Buffer).then((jpg) => writeFile(path.join(artDir, `${a.id}.jpg`), jpg)).catch(() => undefined);
       }
     }
 
