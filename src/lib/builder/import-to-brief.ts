@@ -1,4 +1,7 @@
 import type { ImportResult, Work } from "./site-import";
+import { currencyFor } from "./shopify-import";
+
+const hostOf = (u: string | undefined) => { try { return u ? new URL(u).hostname : undefined; } catch { return undefined; } };
 
 /**
  * Turns what the website reader found into an artist store brief, on top of a base brief (the Studio Avant brief).
@@ -23,8 +26,13 @@ export function priceToMinor(price: string | undefined): number | null {
   return Number.isFinite(whole) ? whole * 100 + frac : null;
 }
 
-export function currencyOf(works: Work[], fallback: string): string {
-  for (const w of works) for (const [re, code] of CURRENCY) if (w.price && re.test(w.price)) return code;
+export function currencyOf(works: Work[], fallback: string, host?: string): string {
+  for (const w of works) for (const [re, code] of CURRENCY) {
+    if (!w.price || !re.test(w.price)) continue;
+    // "$" alone is not only US dollars: an Australian or New Zealand site's dollars are its own.
+    if (code === "USD" && host) { const local = currencyFor(null, host); if (local === "AUD" || local === "NZD" || local === "CAD") return local; }
+    return code;
+  }
   return fallback;
 }
 
@@ -97,7 +105,7 @@ export function importToBrief(base: Brief, r: ImportResult, consent: Consent): {
     rules: ["Pictures were copied from the owner's own website with their confirmation.", "No stock or generated photos are fetched or invented.", "No pictures are fetched yet: every work shows the neutral placeholder until the owner adds one."],
   };
   const orders = (brief.orders ?? {}) as Record<string, unknown>;
-  brief.orders = { ...orders, currency: currencyOf(r.catalog, String(orders.currency ?? "USD")) };
+  brief.orders = { ...orders, currency: currencyOf(r.catalog, String(orders.currency ?? "USD"), hostOf(r.sourceUrl)) };
 
   brief.content = {
     tagline: r.tagline ?? null,
