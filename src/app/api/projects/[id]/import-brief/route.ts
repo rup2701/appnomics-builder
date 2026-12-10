@@ -13,6 +13,7 @@ import { mapSnapshot } from "@/lib/builder/site-import";
 import { importToBrief } from "@/lib/builder/import-to-brief";
 import { importToLocalBrief } from "@/lib/builder/import-to-local-brief";
 import { importToCompanyBrief } from "@/lib/builder/import-to-company-brief";
+import { readShopifyStore, shopifyToStoreBrief } from "@/lib/builder/shopify-import";
 import baseBrief from "@/lib/builder/artist-base-brief.json";
 
 export const dynamic = "force-dynamic";
@@ -23,7 +24,7 @@ const PER_HOUR = Number(process.env.SITE_IMPORT_LIMIT_PER_HOUR) > 0 ? Number(pro
 const fail = (error: string, status: number) => NextResponse.json({ error }, { status });
 
 /**
- * "Make a draft brief from this website": POST { url, ownerConfirmed: true | privateTest: true, pack?: "local-business" | "company" (default: the artist store), accent?: "#rrggbb", onboarding?: {...} (company only) }.
+ * "Make a draft brief from this website": POST { url, ownerConfirmed: true | privateTest: true, pack?: "local-business" | "company" | "shopify-store" (default: the artist store), accent?: "#rrggbb", onboarding?: {...} (company only) }.
  * Only for the people who run the builder for now. Nothing is saved or built: it returns the brief for the runner to build privately,
  * and the list of what the site did not give. It refuses unless the caller says the owner agreed to this site and its pictures being used.
  */
@@ -38,13 +39,28 @@ export async function POST(req: Request, ctx: { params: Promise<{ id: string }> 
   if (!allowedEmails().includes((user.email ?? "").toLowerCase())) return fail("This is not switched on for your account.", 403);
   const body = (await req.json().catch(() => null)) as { url?: unknown; ownerConfirmed?: unknown; privateTest?: unknown; debugAround?: unknown; pack?: unknown; accent?: unknown; onboarding?: unknown } | null;
   if (typeof body?.url !== "string") return fail("Please give the address of the website.", 400);
-  const pack = body.pack === "local-business" ? "local-business" : body.pack === "company" ? "company" : "artist-store";
+  const pack = body.pack === "local-business" ? "local-business" : body.pack === "company" ? "company" : body.pack === "shopify-store" ? "shopify-store" : "artist-store";
   if (body.ownerConfirmed !== true && body.privateTest !== true) return fail("Say either that the owner agreed (ownerConfirmed: true) or that this is a private test (privateTest: true).", 400);
 
   const since = new Date(Date.now() - 3_600_000);
   const [{ n }] = await db.select({ n: count() }).from(schema.usage).where(and(eq(schema.usage.projectId, p.id), eq(schema.usage.step, "site_import"), gte(schema.usage.createdAt, since)));
   if (n >= PER_HOUR * 4) return fail("That is a lot of tries in a short time. Please wait a little and try again.", 429);
   await logUsage({ projectId: p.id, step: "site_import", model: "none" }).catch(() => {});
+
+  if (pack === "shopify-store") {
+    // A Shopify store publishes its catalog as data, so no model reads it: code copies it exactly.
+    try {
+      const cat = await readShopifyStore(body.url);
+      const consent = body.ownerConfirmed === true ? ({ ownerConfirmed: true, confirmedBy: user.email ?? "builder admin" } as const) : ({ privateTest: true, by: user.email ?? "builder admin" } as const);
+      const { brief, notFound, fixups } = shopifyToStoreBrief(cat, consent);
+      return NextResponse.json({ brief, notFound, fixups, warnings: cat.warnings, pack, products: cat.products.length, collections: cat.collections.length });
+    } catch (e) {
+      if (e instanceof ImportError || (e as Error)?.name === "ImportError") return fail((e as Error).message, 422);
+      if (e instanceof Error && /confirm/i.test(e.message)) return fail(e.message, 422);
+      console.error("shopify import failed:", e instanceof Error ? e.message : e);
+      return fail("I could not read that store.", 500);
+    }
+  }
 
   try {
     const snap = await crawlSite(body.url);

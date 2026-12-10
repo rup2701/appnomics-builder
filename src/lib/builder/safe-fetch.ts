@@ -149,6 +149,43 @@ export async function safeFetchHtml(raw: string, deps: FetchDeps = {}): Promise<
   throw new ImportError("That website redirects too many times.");
 }
 
+/** A JSON answer (a Shopify store's catalog) stops here: a page of 250 products with their descriptions fits well inside. */
+export const MAX_JSON_BYTES = 8_000_000;
+
+/**
+ * Fetches one JSON document safely, with the same protections as a page. Returns null when the address answers 404, or with
+ * something that is not JSON (a store that hides its catalog sends a web page), so the caller can say so in its own words.
+ */
+export async function safeFetchJson(raw: string, deps: FetchDeps = {}): Promise<unknown | null> {
+  const doFetch = deps.fetchImpl ?? fetch;
+  let current = await assertPublicUrl(raw, deps.resolve);
+  for (let hop = 0; hop <= MAX_REDIRECTS; hop++) {
+    let res: Response;
+    try {
+      res = await doFetch(current.toString(), {
+        redirect: "manual",
+        signal: AbortSignal.timeout(20_000),
+        headers: { "user-agent": "Mozilla/5.0 (compatible; AppnomicsImport/1.0; +https://appnomics.dev)", accept: "application/json" },
+      });
+    } catch {
+      throw new ImportError("I could not open that store. It may be down, or it may block visitors like me.");
+    }
+    if (res.status >= 300 && res.status < 400) {
+      const loc = res.headers.get("location");
+      if (!loc || hop === MAX_REDIRECTS) throw new ImportError("That store redirects too many times.");
+      current = await assertPublicUrl(new URL(loc, current).toString(), deps.resolve);
+      continue;
+    }
+    if (res.status === 404 || res.status === 401 || res.status === 403) return null;
+    if (res.status === 429) throw new ImportError("That store asked me to slow down. Please try again in a few minutes.");
+    if (!res.ok) throw new ImportError(`That store answered with an error (${res.status}).`);
+    if (!/json/i.test(res.headers.get("content-type") ?? "")) return null;
+    const text = await readCapped(res, MAX_JSON_BYTES);
+    try { return JSON.parse(text); } catch { return null; }
+  }
+  throw new ImportError("That store redirects too many times.");
+}
+
 export const MAX_IMAGE_BYTES = 15 * 1024 * 1024;
 
 /** Fetches one picture from a public address, with the same address checks as a page. Returns the bytes, or throws ImportError. */
