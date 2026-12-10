@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import sharp from "sharp";
-import { attachmentNote, cleanFileName, convertToWebp, MAX_UPLOAD_BYTES, MAX_WIDTH, UploadError } from "../src/lib/builder/site-assets";
+import { attachmentNote, cleanFileName, convertToWebp, MAX_UPLOAD_BYTES, MAX_WIDTH, UploadError, webpToJpeg } from "../src/lib/builder/site-assets";
 
 let failed = 0;
 async function test(name: string, fn: () => Promise<void> | void) {
@@ -43,5 +43,17 @@ await test("the note names each file's path and size", () => {
   const n = attachmentNote([{ id: "abc", name: "hero.png", width: 1600, height: 900 }]);
   assert.match(n, /\/art\/abc\.webp \(1600 by 900 pixels/);
   assert.equal(attachmentNote([]), "");
+});
+await test("the note tells the agent to use the JPEG copy for share images", () => {
+  const n = attachmentNote([{ id: "abc", name: "banner.jpg", width: 1200, height: 627 }]);
+  assert.match(n, /\.jpg/);
+  assert.match(n, /og:image/);
+});
+await test("a converted picture gets a JPEG copy of the same size", async () => {
+  const r = await convertToWebp(await png(1200, 627));
+  const jpg = await webpToJpeg(r.bytes);
+  const m = await sharp(jpg).metadata();
+  assert.equal(m.format, "jpeg");
+  assert.deepEqual([m.width, m.height], [1200, 627]);
 });
 if (failed) process.exit(1);

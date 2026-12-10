@@ -39,6 +39,14 @@ export async function convertToWebp(input: Buffer, maxInputBytes: number = MAX_U
   }
 }
 
+/**
+ * A JPEG copy of a converted picture, for share images. LinkedIn does not show a WebP og:image (X and others do),
+ * so every attached picture is also saved as /art/<id>.jpg next to the WebP.
+ */
+export async function webpToJpeg(webp: Buffer): Promise<Buffer> {
+  return sharp(webp, { limitInputPixels: MAX_INPUT_PIXELS }).flatten({ background: "#ffffff" }).jpeg({ quality: 85, mozjpeg: true }).toBuffer();
+}
+
 /** A short, safe name for display: no path, at most 60 characters. */
 export const cleanFileName = (name: string): string =>
   (name.split(/[\\/]/).pop() ?? "").replace(/[^\w .()-]/g, "").trim().slice(0, 60) || "picture";
@@ -51,6 +59,7 @@ export function attachmentNote(assets: { id: string; name: string; width: number
     "",
     "The owner attached these pictures. They are already saved in the site's public/art folder and are served at the paths below. Use them exactly as given: do not recolor, redraw, crop or stretch them.",
     ...lines,
+    "Each picture is also saved as a JPEG at the same path ending in .jpg instead of .webp. On the page use the .webp. For a share image (og:image, twitter:image) use the .jpg with its full address, because LinkedIn does not show WebP share images.",
     "Look at each picture and write a short plain alt text that describes what it shows. Show it inside its frame with object-fit contain or cover, whichever suits its shape. If it fails to load, the page must still look right (no broken-image icon).",
   ].join("\n");
 }
