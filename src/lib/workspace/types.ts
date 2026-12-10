@@ -71,7 +71,8 @@ type MsgBody =
       error?: string;
       /** The section the picture shows, and which pictures exist. */
       anchor?: string;
-      snaps?: { before: boolean; after: boolean };
+      /** device: the screen the pictures were taken on. Missing means desktop (pictures from before APP-56). */
+      snaps?: { before: boolean; after: boolean; device?: "phone" | "desktop" };
     };
 
 export type Msg = { id: number } & MsgBody;
