@@ -1,0 +1,37 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+  Writes the founders weekly record every Friday at 5pm (APP-57). If the Mac is asleep then, launchd runs it once
+  when the Mac wakes. It does not run while the Mac is switched off.
+
+  Install (once):
+    cp scripts/founders/com.appnomics.founders-week.plist ~/Library/LaunchAgents/
+    launchctl load ~/Library/LaunchAgents/com.appnomics.founders-week.plist
+  Run it now to test:   launchctl start com.appnomics.founders-week
+  Output:               ~/Library/Logs/appnomics-founders-week.log
+  Remove:               launchctl unload ~/Library/LaunchAgents/com.appnomics.founders-week.plist
+
+  It runs in a login shell, so gh, fly and npx are found and their sign-ins are used. Keys stay in the .env.
+  The Builder folder is assumed at ~/appnomics/appnomics-builder; change the cd below if it moves.
+-->
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+  <key>Label</key>
+  <string>com.appnomics.founders-week</string>
+  <key>ProgramArguments</key>
+  <array>
+    <string>/bin/zsh</string>
+    <string>-lc</string>
+    <string>cd "$HOME/appnomics/appnomics-builder" &amp;&amp; npm run founders:week &gt;&gt; "$HOME/Library/Logs/appnomics-founders-week.log" 2&gt;&amp;1</string>
+  </array>
+  <key>StartCalendarInterval</key>
+  <dict>
+    <key>Weekday</key>
+    <integer>5</integer>
+    <key>Hour</key>
+    <integer>17</integer>
+    <key>Minute</key>
+    <integer>0</integer>
+  </dict>
+</dict>
+</plist>
