@@ -231,6 +231,17 @@ export function previewAnchor(said: string, previous: string | undefined, isRevi
 }
 
 /** Replace one chat message in a saved state. Returns the same state when the message is not there. */
+/**
+ * Which screen the before and after pictures are taken on. A change asked for phones ("the menu button on mobile", "hamburger
+ * icon on small screens") only shows at phone width, so its pictures are taken on an iPhone-sized screen. Anything else stays on
+ * a desktop screen. Code decides from the owner's words and the plan, never the model. A change that names both phones and
+ * desktop is shown on the phone, since that is the screen the desktop pictures would leave out.
+ */
+const PHONE_WORDS = /\b(mobile|phones?|iphones?|android|small screens?|smaller screens?|narrow screens?|hamburger|tablet)\b/i;
+export function previewDevice(texts: (string | undefined)[]): "phone" | "desktop" {
+  return texts.some((t) => t && PHONE_WORDS.test(t)) ? "phone" : "desktop";
+}
+
 export function patchChangeMsg(s: WorkspaceState, jobId: string, patch: Partial<SiteChangeMsg>): WorkspaceState {
   return { ...s, msgs: s.msgs.map((m) => (m.kind === "site_change" && m.jobId === jobId ? ({ ...m, ...patch } as Msg) : m)) };
 }
@@ -280,6 +291,7 @@ export async function findChangeCard(
 async function snap(appDir: string, url: string, outDir: string, anchor: string | undefined, env: NodeJS.ProcessEnv, beforeManifest?: string): Promise<boolean> {
   const script = path.join(env.WORKER_DIR ?? path.join(process.cwd(), "worker"), "snap.mjs");
   if (!existsSync(script)) return false;
+  // SNAP_DEVICE (phone or desktop) passes through from the caller's env; previewDevice chooses it.
   const r = await run("node", [script, appDir, url, outDir, ...(anchor ? [anchor] : []), ...(anchor && beforeManifest ? [beforeManifest] : [])], appDir, env);
   return r.code === 0;
 }
@@ -353,7 +365,9 @@ export async function runSiteChange(db: Db, job: Job, env: NodeJS.ProcessEnv = p
     action = msg.action ?? "make";
     isRevision = Boolean(msg.feedback);
     const rel = path.relative(runner, runDir);
-    const cleanEnv = { ...env };
+    // Phone or desktop pictures, from the owner's words and the plan (APP-56). Both the live and the preview pictures use it.
+    const device = previewDevice([msg.instruction, msg.title, ...(msg.changes ?? []), msg.feedback, msg.lastFeedback, ...(msg.adjustments ?? [])]);
+    const cleanEnv = { ...env, SNAP_DEVICE: device };
 
     const gitHead = async () => (await run("git", ["-C", appDir, "rev-parse", "HEAD"], appDir, cleanEnv)).out.trim();
     const rollbackTo = async (sha: string | undefined) => {
@@ -596,7 +610,7 @@ export async function runSiteChange(db: Db, job: Job, env: NodeJS.ProcessEnv = p
       feedback: undefined,
       note: previewNote(pick) ?? (after || !wantPictures ? undefined : "I could not make a preview picture, but the change passed its checks."),
       summary: ownerSummary(said, msg.changes, files, isRevision ? (msg.lastFeedback ?? msg.feedback) : undefined),
-      snaps: { before: Boolean(before), after: Boolean(after) },
+      snaps: { before: Boolean(before), after: Boolean(after), device },
       snapJobId: log.length ? job.id : undefined,
       anchor,
     };

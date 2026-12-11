@@ -41,13 +41,17 @@ export default function SiteChangeCard({ msg, projectId, siteUrl, busy, onAction
       </ol>
     </div>
   ) : null;
+  // Pictures taken on a phone screen are shown at phone size, not stretched across the card, and say so.
+  const onPhone = msg.snaps?.device === "phone";
+  const frame = onPhone ? "mx-auto max-w-[240px]" : "";
+  const phoneNote = onPhone ? ", on a phone" : "";
   const pictures =
     msg.snaps && (msg.snaps.before || msg.snaps.after) ? (
-      <div className="mt-3 space-y-3">
+      <div className="mt-3 space-y-3" data-device={onPhone ? "phone" : "desktop"}>
         {msg.snaps.before && (
           <figure>
-            <figcaption className="mb-1 text-xs text-foreground/72">{live ? "Before" : "Before (your live site)"}</figcaption>
-            <a href={pic("before")} target="_blank" rel="noopener noreferrer" className={`block overflow-hidden rounded-xl border border-foreground/10 ${focusRing}`}>
+            <figcaption className="mb-1 text-xs text-foreground/72">{live ? `Before${phoneNote}` : `Before (your live site${phoneNote})`}</figcaption>
+            <a href={pic("before")} target="_blank" rel="noopener noreferrer" className={`block overflow-hidden rounded-xl border border-foreground/10 ${frame} ${focusRing}`}>
               {/* eslint-disable-next-line @next/next/no-img-element */}
               <img src={pic("before")} alt="The section before the change" className="block w-full" loading="lazy" />
             </a>
@@ -55,8 +59,8 @@ export default function SiteChangeCard({ msg, projectId, siteUrl, busy, onAction
         )}
         {msg.snaps.after && (
           <figure>
-            <figcaption className="mb-1 text-xs text-foreground/72">{msg.anchor?.startsWith("/") ? (live ? `The page ${msg.anchor.split("#")[0]}` : `The page ${msg.anchor.split("#")[0]} (preview, not live yet)`) : live ? "After" : "After (preview, not live yet)"}</figcaption>
-            <a href={pic("after")} target="_blank" rel="noopener noreferrer" className={`block overflow-hidden rounded-xl border border-foreground/10 ${focusRing}`}>
+            <figcaption className="mb-1 text-xs text-foreground/72">{msg.anchor?.startsWith("/") ? (live ? `The page ${msg.anchor.split("#")[0]}` : `The page ${msg.anchor.split("#")[0]} (preview, not live yet)`) : live ? `After${phoneNote}` : `After (preview, not live yet${phoneNote})`}</figcaption>
+            <a href={pic("after")} target="_blank" rel="noopener noreferrer" className={`block overflow-hidden rounded-xl border border-foreground/10 ${frame} ${focusRing}`}>
               {/* eslint-disable-next-line @next/next/no-img-element */}
               <img src={pic("after")} alt="The section after the change" className="block w-full" loading="lazy" />
             </a>

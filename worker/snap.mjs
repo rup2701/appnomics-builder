@@ -1,4 +1,4 @@
-// Takes screenshots of a live site, for the before and after pictures in the chat.
+// Takes screenshots of a live site, for the before and after pictures in the chat. SNAP_DEVICE=phone takes them at phone width.
 //   node worker/snap.mjs <appDir> <url> <outDir>            one JPEG per page section that has an id, one per section by its
 //                                                           number (section-1.jpg, ...), plus top.jpg and manifest.json
 //   node worker/snap.mjs <appDir> <url> <outDir> <anchor> [beforeManifest]
@@ -22,9 +22,13 @@ const { chromium } = require("@playwright/test");
 fs.mkdirSync(outDir, { recursive: true });
 
 const shot = { type: "jpeg", quality: 62 };
+// SNAP_DEVICE=phone takes the pictures on an iPhone-sized screen (390 by 844, sharp at 2x, touch), so a change made for phones
+// shows in its pictures. Anything else is a desktop screen.
+const phone = process.env.SNAP_DEVICE === "phone";
+const screen = phone ? { width: 390, height: 844 } : { width: 1280, height: 800 };
 const browser = await chromium.launch();
 try {
-  const page = await browser.newPage({ viewport: { width: 1280, height: 800 }, reducedMotion: "reduce" });
+  const page = await browser.newPage({ viewport: screen, reducedMotion: "reduce", ...(phone ? { deviceScaleFactor: 2, isMobile: true, hasTouch: true } : {}) });
   await page.goto(url, { waitUntil: "networkidle", timeout: 45_000 });
   await page.waitForTimeout(600);
 
@@ -34,7 +38,7 @@ try {
     await page.waitForTimeout(150);
     return topShot(file);
   };
-  const topShot = async (file) => page.screenshot({ ...shot, path: path.join(outDir, file), clip: { x: 0, y: 0, width: 1280, height: 900 } });
+  const topShot = async (file) => page.screenshot({ ...shot, path: path.join(outDir, file), clip: { x: 0, y: 0, width: screen.width, height: phone ? screen.height : 900 } });
   const clean = (a) => String(a ?? "").replace(/^#/, "").replace(/[^\w-]/g, "");
 
   // A picture of one section is cut from the window, so a sticky header or any fixed bar paints over the section's top edge

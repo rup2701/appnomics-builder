@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { changeLimit, changesUsed, cleanInstruction, isMaking, isOpen, mergeWorkerUpdates, needsAnswer, siteIsLive, changeMsgs, MAX_REVISIONS } from "../src/lib/builder/site-change";
-import { formatTimings, findChangeCard, instructionFor, isPlainSummary, lastFinal, ownerSummary, parseFinal, parseVerify, patchChangeMsg, plainFiles, touchesPage, pageAnchor, previewAnchor, repairInstruction, beforeFileFor, pickPreview, previewNote } from "../worker/site-change";
+import { formatTimings, findChangeCard, instructionFor, isPlainSummary, lastFinal, ownerSummary, parseFinal, parseVerify, patchChangeMsg, plainFiles, touchesPage, pageAnchor, previewAnchor, repairInstruction, beforeFileFor, pickPreview, previewNote, previewDevice } from "../worker/site-change";
 import { initialState } from "../src/lib/workspace/state";
 import type { WorkspaceState } from "../src/lib/workspace/types";
 
@@ -282,5 +282,14 @@ test("repairInstruction names the approved change, quotes the failures as output
   assert.ok(r.length < 2400);
 });
 
+test("a change asked for phones is pictured on a phone (APP-56)", () => {
+  assert.equal(previewDevice(["Convert the menu button to a hamburger icon on mobile screens"]), "phone");
+  assert.equal(previewDevice(["Make the logo smaller", "Smaller logo in the header", undefined]), "desktop");
+  assert.equal(previewDevice(["Bigger icon", undefined, "On small screens the menu opens from the right"]), "phone");
+  assert.equal(previewDevice(["Stack the cards on phones"]), "phone");
+  assert.equal(previewDevice(["Use the Android app badge"]), "phone");
+  assert.equal(previewDevice(["Automobile parts page"]), "desktop");
+  assert.equal(previewDevice([]), "desktop");
+});
 if (failed) { console.log(`\n${failed} failed`); process.exit(1); }
 console.log("\nall passed");
