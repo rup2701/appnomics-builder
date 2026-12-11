@@ -39,7 +39,7 @@ export function PlanCard({ plan, active, onSend }: { plan: Plan; active: boolean
     );
   };
   return (
-    <div className="mt-2 rounded-2xl border border-foreground/10 bg-white p-3" data-testid="plan-card">
+    <div className="mt-2 rounded-2xl border border-foreground/10 bg-highlight p-3" data-testid="plan-card">
       <p className="px-3 pb-1 pt-1 text-xs font-medium uppercase tracking-wide text-foreground/60">Your page</p>
       <ul>{plan.added.map(row)}</ul>
       <p className="px-3 pb-1 pt-3 text-xs font-medium uppercase tracking-wide text-foreground/60">More sections to add</p>

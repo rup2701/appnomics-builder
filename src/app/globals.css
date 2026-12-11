@@ -22,7 +22,7 @@
   --radius: 0.75rem;
   /* Scout chat: the panel, Scout's bubbles and cards, and highlighted cards (What I understood, Your site is live). */
   --chat: #efefef;
-  --bubble: #f6f6f6;
+  --bubble: #fafafa;
   --highlight: #e5e5e5;
 }
 

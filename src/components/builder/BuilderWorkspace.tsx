@@ -919,31 +919,18 @@ export default function BuilderWorkspace({ projectId, initial, homeHref, title, 
                   // Scout's review (and short updates to it) as a card. The text itself is unchanged.
                   const review = site && !plan ? parseReview(main) : null;
                   const latest = m.id === msgs[msgs.length - 1]?.id && !busy;
-                  return (
-                    <div key={m.id} className="max-w-[92%]">
-                      {msgs[idx - 1]?.kind !== "bot" && <AgentLabel />}
-                      <div className="rounded-2xl bg-bubble px-3 py-2.5">
-                      {m.understood && (
-                        <div className="mb-2.5 rounded-xl border border-foreground/10 bg-highlight px-3 py-2" data-testid="understood">
-                          <p className="text-xs font-medium text-foreground/65">What I understood</p>
-                          <p className="mt-0.5 whitespace-pre-wrap text-md text-foreground/88">{boldText(m.understood)}</p>
-                        </div>
-                      )}
-                      {plan ? (
-                        <>
-                          {plan.before && <p className="whitespace-pre-wrap text-md text-foreground">{boldText(plan.before)}</p>}
-                          <PlanCard plan={plan} active={m.id === msgs[msgs.length - 1]?.id && !busy} onSend={(t) => send(t)} />
-                          {plan.after && <p className="mt-2 whitespace-pre-wrap text-md text-foreground">{boldText(plan.after)}</p>}
-                        </>
-                      ) : review ? (
-                        <>
-                          {review.before && <p className="whitespace-pre-wrap text-md text-foreground">{boldText(review.before)}</p>}
-                          <ReviewCard review={review} active={latest && (phase === "intake" || phase === "summary")} onSend={(t) => send(t)} />
-                          {review.after && <p className="mt-2 whitespace-pre-wrap text-md text-foreground" data-testid={m.question ? "question" : undefined}>{boldText(review.after)}</p>}
-                        </>
-                      ) : (
-                        <p className="whitespace-pre-wrap text-md text-foreground" data-testid={m.question ? "question" : undefined}>{boldText(main)}</p>
-                      )}
+                  // A page plan or site plan is its own card in the highlight color, between Scout's bubbles, not inside one.
+                  const card = plan ? (
+                    <PlanCard plan={plan} active={latest} onSend={(t) => send(t)} />
+                  ) : review ? (
+                    <ReviewCard review={review} active={latest && (phase === "intake" || phase === "summary")} onSend={(t) => send(t)} />
+                  ) : null;
+                  const before = plan ? plan.before : review ? review.before : main;
+                  const after = plan ? plan.after : review ? review.after : "";
+                  const showPalette = Boolean(m.palette && m.id === msgs[msgs.length - 1]?.id && phase === "intake");
+                  const hasTail = Boolean((m.parts && m.parts.length > 0) || m.hint || showPalette);
+                  const tail = (
+                    <>
                       {m.parts && m.parts.length > 0 && (
                         <ul className="mt-1.5 space-y-1" data-testid="question-parts">
                           {m.parts.map((part, i) => (
@@ -955,7 +942,7 @@ export default function BuilderWorkspace({ projectId, initial, homeHref, title, 
                         </ul>
                       )}
                       {m.hint && <p className="mt-0.5 text-xs leading-relaxed text-foreground/65">{m.hint}</p>}
-                      {m.palette && m.id === msgs[msgs.length - 1]?.id && phase === "intake" && (
+                      {showPalette && m.palette && (
                         <div className="mt-2 flex flex-wrap gap-2" data-testid="palette">
                           {m.palette.map((name) => (
                             <button
@@ -970,7 +957,38 @@ export default function BuilderWorkspace({ projectId, initial, homeHref, title, 
                           ))}
                         </div>
                       )}
-                      </div>
+                    </>
+                  );
+                  return (
+                    <div key={m.id} className="max-w-[92%]">
+                      {msgs[idx - 1]?.kind !== "bot" && <AgentLabel />}
+                      {(m.understood || before || !card) && (
+                        <div className="rounded-2xl bg-bubble px-3 py-2.5">
+                          {m.understood && (
+                            <div className={`${before || !card ? "mb-2.5 " : ""}rounded-xl border border-foreground/10 bg-highlight px-3 py-2`} data-testid="understood">
+                              <p className="text-xs font-medium text-foreground/65">What I understood</p>
+                              <p className="mt-0.5 whitespace-pre-wrap text-md text-foreground/88">{boldText(m.understood)}</p>
+                            </div>
+                          )}
+                          {(before || !card) && (
+                            <p className="whitespace-pre-wrap text-md text-foreground" data-testid={!card && m.question ? "question" : undefined}>
+                              {boldText(before)}
+                            </p>
+                          )}
+                          {!card && tail}
+                        </div>
+                      )}
+                      {card}
+                      {card && (after || hasTail) && (
+                        <div className="mt-2 rounded-2xl bg-bubble px-3 py-2.5">
+                          {after && (
+                            <p className="whitespace-pre-wrap text-md text-foreground" data-testid={review && m.question ? "question" : undefined}>
+                              {boldText(after)}
+                            </p>
+                          )}
+                          {tail}
+                        </div>
+                      )}
                     </div>
                   );
                 }
