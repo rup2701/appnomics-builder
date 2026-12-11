@@ -232,14 +232,16 @@ export function previewAnchor(said: string, previous: string | undefined, isRevi
 
 /** Replace one chat message in a saved state. Returns the same state when the message is not there. */
 /**
- * Which screen the before and after pictures are taken on. A change asked for phones ("the menu button on mobile", "hamburger
- * icon on small screens") only shows at phone width, so its pictures are taken on an iPhone-sized screen. Anything else stays on
- * a desktop screen. Code decides from the owner's words and the plan, never the model. A change that names both phones and
- * desktop is shown on the phone, since that is the screen the desktop pictures would leave out.
+ * Which screen the before and after pictures are taken on. Desktop, unless the owner asked for phones in their own words
+ * ("the menu button on mobile", "a hamburger icon on small screens"). Only the owner's words count, never Scout's plan: a plan
+ * often says "on desktop and mobile" for a change that is not about phones. A request that also names desktop, or every
+ * screen, stays on desktop. Code decides, never the model.
  */
-const PHONE_WORDS = /\b(mobile|phones?|iphones?|android|small screens?|smaller screens?|narrow screens?|hamburger|tablet)\b/i;
-export function previewDevice(texts: (string | undefined)[]): "phone" | "desktop" {
-  return texts.some((t) => t && PHONE_WORDS.test(t)) ? "phone" : "desktop";
+const PHONE_WORDS = /\b(mobile|phones?|iphones?|android|small screens?|smaller screens?|narrow screens?|hamburger|tablets?)\b/i;
+const DESKTOP_WORDS = /\b(desktops?|laptops?|computers?|large screens?|big screens?|wide screens?|all screens|every screen|everywhere)\b/i;
+export function previewDevice(ownerWords: (string | undefined)[]): "phone" | "desktop" {
+  const said = ownerWords.filter(Boolean).join("\n");
+  return PHONE_WORDS.test(said) && !DESKTOP_WORDS.test(said) ? "phone" : "desktop";
 }
 
 export function patchChangeMsg(s: WorkspaceState, jobId: string, patch: Partial<SiteChangeMsg>): WorkspaceState {
@@ -365,8 +367,8 @@ export async function runSiteChange(db: Db, job: Job, env: NodeJS.ProcessEnv = p
     action = msg.action ?? "make";
     isRevision = Boolean(msg.feedback);
     const rel = path.relative(runner, runDir);
-    // Phone or desktop pictures, from the owner's words and the plan (APP-56). Both the live and the preview pictures use it.
-    const device = previewDevice([msg.instruction, msg.title, ...(msg.changes ?? []), msg.feedback, msg.lastFeedback, ...(msg.adjustments ?? [])]);
+    // Phone or desktop pictures, from the owner's own words only (APP-56). Both the live and the preview pictures use it.
+    const device = previewDevice([msg.instruction, msg.feedback, msg.lastFeedback, ...(msg.adjustments ?? [])]);
     const cleanEnv = { ...env, SNAP_DEVICE: device };
 
     const gitHead = async () => (await run("git", ["-C", appDir, "rev-parse", "HEAD"], appDir, cleanEnv)).out.trim();
