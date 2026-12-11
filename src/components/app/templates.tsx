@@ -163,14 +163,14 @@ export const SITE_TEMPLATES: Template[] = [
   },
 ];
 
-/** The app itself, for the Mobile app and SaaS pills. Not available yet: shown grayed, not clickable, with no date and no form. A card may still link a demo (Joyride). */
+/** The app itself, for the Mobile app and SaaS pills. Not available yet: shown grayed, not clickable, with no date and no form. A card may still link demos (Joyride, Daily12Mins). */
 export const APP_TEMPLATES: Template[] = [
   {
     id: "mobile-app",
     caption: "Simple mobile app",
     text: "",
     image: "/images/joyride-app.png",
-    demos: [{ label: "Joyride", url: "https://joyride-mobile.appnomics.live" }],
+    demos: [{ label: "Joyride", url: "https://joyride-mobile.appnomics.live" }, { label: "Daily12Mins", url: "https://daily12mins.appnomics.live" }],
     soon: true,
     art: (
       <div className="flex h-full items-center justify-center bg-violet-50 p-5 sm:p-8">
