@@ -67,7 +67,7 @@ export default function SiteReadyCard({ name, url, adminUrl, ownerEmail, passwor
   const row = "grid grid-cols-[6.5rem_minmax(0,1fr)] items-center gap-x-3 gap-y-0.5 py-2.5";
 
   return (
-    <div className="rounded-2xl border border-foreground/10 bg-[#e5e5e5] p-4" data-testid="site-ready">
+    <div className="rounded-2xl border border-foreground/10 bg-highlight p-4" data-testid="site-ready">
       <p className="flex items-center gap-2 text-base font-semibold text-foreground">
         <span className="grid h-5 w-5 place-items-center rounded-full bg-[#1b6b3a] text-white" aria-hidden="true">
           <svg viewBox="0 0 24 24" className="h-3 w-3" fill="none" stroke="currentColor" strokeWidth="3.2" strokeLinecap="round" strokeLinejoin="round">

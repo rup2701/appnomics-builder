@@ -125,7 +125,7 @@ function Typing() {
   return (
     <div data-testid="typing">
       <AgentLabel />
-      <p className="inline-flex items-center gap-1.5 rounded-2xl bg-[#f6f6f6] px-3 py-2 text-sm text-foreground/72">
+      <p className="inline-flex items-center gap-1.5 rounded-2xl bg-bubble px-3 py-2 text-sm text-foreground/72">
         <span className="flex gap-1" aria-hidden="true">
           {[0, 1, 2].map((i) => (
             <span key={i} className="h-1.5 w-1.5 rounded-full bg-foreground/40 motion-safe:animate-bounce" style={{ animationDelay: `${i * 150}ms` }} />
@@ -143,9 +143,9 @@ function Spinner() {
 
 function BuildCard({ step }: { step: number }) {
   return (
-    <ul className="space-y-2 rounded-2xl border border-foreground/10 bg-[#f6f6f6] p-3" aria-label="Build progress">
+    <ul className="space-y-2 rounded-2xl border border-foreground/10 bg-bubble p-3" aria-label="Build progress">
       {BUILD_STEPS.map((s, i) => (
-        <li key={s} className={`flex items-center gap-2.5 text-sm ${i <= step ? "text-foreground" : "text-foreground/40"}`}>
+        <li key={s} className={`flex items-center gap-2.5 text-sm ${i <= step ? "text-foreground" : "text-foreground/55"}`}>
           <span className="grid h-4 w-4 place-items-center">
             {i < step ? (
               <svg viewBox="0 0 24 24" className="h-4 w-4 text-[#1b6b3a]" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
@@ -870,7 +870,7 @@ export default function BuilderWorkspace({ projectId, initial, homeHref, title, 
         )}
 
         {/* Chat: first on wide screens (Scout on the left, the preview on the right); one pane at a time on phones. */}
-        <section aria-label="Chat" className={`${pane === "chat" ? "flex" : "hidden"} min-h-0 flex-col lg:order-first overflow-hidden rounded-3xl border border-foreground/10 bg-[#efefef] ${site && collapsed ? "lg:hidden" : "lg:flex"}`}>
+        <section aria-label="Chat" className={`${pane === "chat" ? "flex" : "hidden"} min-h-0 flex-col lg:order-first overflow-hidden rounded-3xl border border-foreground/10 bg-chat ${site && collapsed ? "lg:hidden" : "lg:flex"}`}>
           <div className="hidden items-center justify-between border-b border-foreground/10 px-4 py-2 lg:flex">
             <p className="text-sm text-foreground/72">Chat with {AGENT_NAME}</p>
             <div className="flex items-center gap-1">
@@ -922,9 +922,9 @@ export default function BuilderWorkspace({ projectId, initial, homeHref, title, 
                   return (
                     <div key={m.id} className="max-w-[92%]">
                       {msgs[idx - 1]?.kind !== "bot" && <AgentLabel />}
-                      <div className="rounded-2xl bg-[#f6f6f6] px-3 py-2.5">
+                      <div className="rounded-2xl bg-bubble px-3 py-2.5">
                       {m.understood && (
-                        <div className="mb-2.5 rounded-xl border border-foreground/10 bg-[#e5e5e5] px-3 py-2" data-testid="understood">
+                        <div className="mb-2.5 rounded-xl border border-foreground/10 bg-highlight px-3 py-2" data-testid="understood">
                           <p className="text-xs font-medium text-foreground/65">What I understood</p>
                           <p className="mt-0.5 whitespace-pre-wrap text-md text-foreground/88">{boldText(m.understood)}</p>
                         </div>
@@ -1006,7 +1006,7 @@ export default function BuilderWorkspace({ projectId, initial, homeHref, title, 
                   // Only the latest recap is shown, so the chat does not repeat itself.
                   if (m.id !== lastRecapId || phase !== "intake") return null;
                   return (
-                    <div key={m.id} className="max-w-[92%] rounded-2xl bg-[#f6f6f6] px-3 py-2.5" data-testid="recap">
+                    <div key={m.id} className="max-w-[92%] rounded-2xl bg-bubble px-3 py-2.5" data-testid="recap">
                       <p className="text-xs text-foreground/72">What I know so far</p>
                       <ul className="mt-1 space-y-0.5 text-sm leading-relaxed text-foreground">
                         {m.items.map((it) => (
@@ -1021,7 +1021,7 @@ export default function BuilderWorkspace({ projectId, initial, homeHref, title, 
                   const s = m.data;
                   const live = phase === "summary" && m.id === lastSummaryId;
                   return (
-                    <div key={m.id} className="space-y-3 rounded-2xl border border-foreground/10 bg-[#f6f6f6] p-3" data-testid="brief-summary">
+                    <div key={m.id} className="space-y-3 rounded-2xl border border-foreground/10 bg-bubble p-3" data-testid="brief-summary">
                       <p className="text-sm text-foreground">What I'll build for {s.title}</p>
                       <SummarySection label="Your store" items={s.build} />
                       {s.notYet.length > 0 && <SummarySection label="Not available yet" items={s.notYet.map((n) => `${n.label}. ${n.note}`)} />}
@@ -1040,7 +1040,7 @@ export default function BuilderWorkspace({ projectId, initial, homeHref, title, 
                   return <BuildCard key={m.id} step={buildStep} />;
                 case "checks":
                   return (
-                    <div key={m.id} className="rounded-2xl border border-foreground/10 bg-[#f6f6f6] p-3">
+                    <div key={m.id} className="rounded-2xl border border-foreground/10 bg-bubble p-3">
                       <p className="mb-3 text-sm text-foreground">
                         Checks: <Summary results={m.results} />
                       </p>
@@ -1051,7 +1051,7 @@ export default function BuilderWorkspace({ projectId, initial, homeHref, title, 
                 case "change": {
                   const bad = m.results.filter((c) => c.status === "fail");
                   return (
-                    <div key={m.id} className="rounded-2xl border border-foreground/10 bg-[#f6f6f6] p-3">
+                    <div key={m.id} className="rounded-2xl border border-foreground/10 bg-bubble p-3">
                       <div className="flex items-center justify-between gap-3">
                         <p className="text-sm text-foreground">Version {m.version}</p>
                         <p className="text-xs text-foreground/72">

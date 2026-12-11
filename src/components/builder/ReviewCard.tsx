@@ -91,7 +91,7 @@ export function ReviewCard({ review, active, onSend }: { review: Review; active:
   const headline = top.find((s) => /^headline$/i.test(s.label));
   const sub = top.find((s) => /^subheadline$/i.test(s.label));
   return (
-    <div className="mt-2 overflow-hidden rounded-2xl border border-foreground/10 bg-[#f6f6f6]" data-testid="review-card">
+    <div className="mt-2 overflow-hidden rounded-2xl border border-foreground/10 bg-white" data-testid="review-card">
       {full && (
         <div className="flex items-center justify-between gap-3 px-4 pt-3.5">
           <p className="text-xs font-medium uppercase tracking-wide text-foreground/60">Your site, to review</p>

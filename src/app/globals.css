@@ -20,6 +20,10 @@
   --input: rgb(23 23 23 / 0.2);
   --ring: #171717;
   --radius: 0.75rem;
+  /* Scout chat: the panel, Scout's bubbles and cards, and highlighted cards (What I understood, Your site is live). */
+  --chat: #efefef;
+  --bubble: #f6f6f6;
+  --highlight: #e5e5e5;
 }
 
 @theme inline {
@@ -38,6 +42,9 @@
   --color-accent: var(--accent);
   --color-accent-foreground: var(--accent-foreground);
   --color-destructive: var(--destructive);
+  --color-chat: var(--chat);
+  --color-bubble: var(--bubble);
+  --color-highlight: var(--highlight);
   --color-border: var(--border);
   --color-input: var(--input);
   --color-ring: var(--ring);

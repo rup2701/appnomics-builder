@@ -27,8 +27,8 @@ export default function SiteChangeCard({ msg, projectId, siteUrl, busy, onAction
   const [feedback, setFeedback] = useState("");
   const pic = (which: "before" | "after") => `/api/projects/${projectId}/snapshot?msg=${msg.id}&which=${which}&v=${msg.snapJobId ?? msg.jobId ?? ""}`;
 
-  if (msg.status === "cancelled") return <p className="max-w-[92%] rounded-2xl bg-[#f6f6f6] px-3 py-2.5 text-md text-foreground/60">Canceled. Nothing was changed on your site.</p>;
-  if (msg.status === "removed") return <p className="max-w-[92%] rounded-2xl bg-[#f6f6f6] px-3 py-2.5 text-md text-foreground/72">Removed: “{msg.title ?? msg.instruction}”. Your site is as it was.</p>;
+  if (msg.status === "cancelled") return <p className="max-w-[92%] rounded-2xl bg-bubble px-3 py-2.5 text-md text-foreground/60">Canceled. Nothing was changed on your site.</p>;
+  if (msg.status === "removed") return <p className="max-w-[92%] rounded-2xl bg-bubble px-3 py-2.5 text-md text-foreground/72">Removed: “{msg.title ?? msg.instruction}”. Your site is as it was.</p>;
 
   const live = msg.status === "done";
   const adjustmentsList = msg.adjustments?.length ? (
@@ -71,7 +71,7 @@ export default function SiteChangeCard({ msg, projectId, siteUrl, busy, onAction
     ) : null;
 
   return (
-    <div data-testid="site-change" data-status={msg.status} className="max-w-[92%] rounded-2xl border border-foreground/10 bg-[#f6f6f6] p-4">
+    <div data-testid="site-change" data-status={msg.status} className="max-w-[92%] rounded-2xl border border-foreground/10 bg-bubble p-4">
       {msg.status === "proposed" && (
         <>
           <p className="text-md font-medium text-foreground">{msg.title ?? "I’ll change your site"}</p>

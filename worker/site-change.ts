@@ -230,7 +230,6 @@ export function previewAnchor(said: string, previous: string | undefined, isRevi
   return said === "top" ? previous : said;
 }
 
-/** Replace one chat message in a saved state. Returns the same state when the message is not there. */
 /**
  * Which screen the before and after pictures are taken on. Desktop, unless the owner asked for phones in their own words
  * ("the menu button on mobile", "a hamburger icon on small screens"). Only the owner's words count, never Scout's plan: a plan
@@ -244,6 +243,7 @@ export function previewDevice(ownerWords: (string | undefined)[]): "phone" | "de
   return PHONE_WORDS.test(said) && !DESKTOP_WORDS.test(said) ? "phone" : "desktop";
 }
 
+/** Replace one chat message in a saved state. Returns the same state when the message is not there. */
 export function patchChangeMsg(s: WorkspaceState, jobId: string, patch: Partial<SiteChangeMsg>): WorkspaceState {
   return { ...s, msgs: s.msgs.map((m) => (m.kind === "site_change" && m.jobId === jobId ? ({ ...m, ...patch } as Msg) : m)) };
 }
