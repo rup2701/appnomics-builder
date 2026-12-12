@@ -1,4 +1,4 @@
-import { date, jsonb, pgTable, text, timestamp, uuid } from "drizzle-orm/pg-core";
+import { boolean, date, index, jsonb, pgTable, text, timestamp, uuid } from "drizzle-orm/pg-core";
 
 /**
  * The founders database (APP-57): its own Neon database at FOUNDERS_DATABASE_URL, apart from customer data.
@@ -29,3 +29,22 @@ export const pipeline = pgTable("pipeline", {
   notes: text("notes").notNull().default(""),
   updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
 });
+
+/** Answers sent from a page at appnomics.dev/for/<page> (src/lib/founders/responses.ts). Listed on /founders. */
+export const responses = pgTable(
+  "responses",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    /** The page name in appnomics.dev/for/<page>, such as podiatry. */
+    page: text("page").notNull(),
+    name: text("name").notNull(),
+    email: text("email").notNull(),
+    /** [{ label, value }] in the order the page sent them. */
+    answers: jsonb("answers").notNull(),
+    /** A salted hash of the sender's address, only to limit sends per hour. */
+    ipHash: text("ip_hash").notNull(),
+    emailed: boolean("emailed").notNull().default(false),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [index("responses_created_at_idx").on(t.createdAt)],
+);

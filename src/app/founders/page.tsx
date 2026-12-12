@@ -31,6 +31,7 @@ export default async function Founders({ searchParams }: { searchParams: Promise
   const [row] = pick ? await db.select().from(foundersSchema.weeks).where(eq(foundersSchema.weeks.weekEnd, pick)).limit(1) : [];
   const week = row?.sections as FoundersWeek | undefined;
   const people = await db.select().from(foundersSchema.pipeline).orderBy(asc(foundersSchema.pipeline.stage), asc(foundersSchema.pipeline.name));
+  const answers = await db.select().from(foundersSchema.responses).orderBy(desc(foundersSchema.responses.createdAt)).limit(50);
 
   return (
     <Page>
@@ -128,6 +129,29 @@ export default async function Founders({ searchParams }: { searchParams: Promise
           </Section>
         </>
       )}
+
+      <Section title={`Responses · ${answers.length}`} id="responses">
+        <p className="mb-3 text-sm text-foreground/70">Answers sent from the pages at appnomics.dev/for/, newest first. Each one is also emailed to ADMIN_NOTIFY_EMAIL.</p>
+        {answers.length ? (
+          <div className="space-y-3">
+            {answers.map((r, n) => (
+              <details key={r.id} className="rounded-2xl border border-foreground/10 px-4 py-3" open={n === 0}>
+                <summary className="cursor-pointer text-sm">
+                  <span className="font-medium">{r.name}</span> <span className="text-foreground/60">· {r.email} · for/{r.page} · {r.createdAt.toLocaleString("en-US", { dateStyle: "medium", timeStyle: "short" })}{r.emailed ? "" : " · not emailed"}</span>
+                </summary>
+                <dl className="mt-3 space-y-2 text-sm">
+                  {(r.answers as { label: string; value: string }[]).map((a, i) => (
+                    <div key={i}>
+                      <dt className="font-medium">{a.label}</dt>
+                      <dd className="whitespace-pre-wrap text-foreground/80">{a.value}</dd>
+                    </div>
+                  ))}
+                </dl>
+              </details>
+            ))}
+          </div>
+        ) : <p className="text-sm text-foreground/55">No answers yet.</p>}
+      </Section>
 
       <Section title="Pipeline" id="pipeline">
         <p className="mb-3 text-sm text-foreground/70">People we approached. Edit a row and save; it is kept across weeks.</p>
