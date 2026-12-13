@@ -3,7 +3,9 @@ import Link from "next/link";
 import type { foundersSchema } from "@/db/founders";
 import { PIPELINE_STAGES, type FoundersWeek, type Ticket } from "@/lib/founders/week";
 import { dueState, groupBuilt, repoName, sortPipeline, splitDated, stageCounts } from "@/lib/founders/present";
+import { PROPOSALS, proposalRows } from "@/lib/founders/proposals";
 import { deletePipelineAction, savePipelineAction } from "./actions";
+import { CopyLink } from "./copy-link";
 
 type Person = typeof foundersSchema.pipeline.$inferSelect;
 type Response = typeof foundersSchema.responses.$inferSelect;
@@ -213,6 +215,24 @@ export function FoundersView({ all, pick, week, people, answers, today = new Dat
           <summary className="cursor-pointer list-none text-sm text-foreground/70 hover:text-foreground">+ Add a person</summary>
           <PipelineForm week={pick} />
         </details>
+      </Card>
+
+      <Card title="Proposals sent" note={`${PROPOSALS.length} pages at appnomics.dev/for`} id="proposals" className="mt-6">
+        <ul className="divide-y divide-foreground/[0.07]">
+          {proposalRows(PROPOSALS, answers).map((p) => (
+            <li key={p.page} className="grid grid-cols-[1fr_auto] items-center gap-x-3 gap-y-1 py-3 md:grid-cols-[1.2fr_1.6fr_0.9fr_auto]">
+              <span className="min-w-0">
+                <span className="block text-sm font-medium">{p.who}</span>
+                <a href={p.url} target="_blank" rel="noreferrer" className="block truncate text-xs text-foreground/60 underline-offset-2 hover:underline">appnomics.dev/for/{p.page}</a>
+              </span>
+              <span className="col-span-2 row-start-2 text-sm text-foreground/75 md:col-span-1 md:row-start-auto">{p.what}</span>
+              <span className="col-span-2 row-start-3 text-xs text-foreground/60 md:col-span-1 md:row-start-auto">
+                Sent {nice(p.sent)} · {p.answers ? <a href="#responses" className="text-foreground hover:underline">{p.answers} {p.answers === 1 ? "answer" : "answers"}, last {p.lastAnswer!.toLocaleDateString("en-US", { month: "short", day: "numeric" })}</a> : "no answer yet"}
+              </span>
+              <span className="col-start-2 row-start-1 justify-self-end md:col-start-auto md:row-start-auto"><CopyLink url={p.url} /></span>
+            </li>
+          ))}
+        </ul>
       </Card>
     </Page>
   );
