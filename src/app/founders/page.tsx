@@ -4,6 +4,7 @@ import { getUser } from "@/lib/session";
 import { isAdmin } from "@/lib/admin";
 import { foundersConfigured, foundersDb, foundersSchema } from "@/db/founders";
 import type { FoundersWeek } from "@/lib/founders/week";
+import { loadStuck } from "@/lib/founders/stuck";
 import { FoundersView, Page } from "./view";
 
 export const dynamic = "force-dynamic";
@@ -31,5 +32,7 @@ export default async function Founders({ searchParams }: { searchParams: Promise
   const people = await db.select().from(foundersSchema.pipeline).orderBy(asc(foundersSchema.pipeline.stage), asc(foundersSchema.pipeline.name));
   const answers = await db.select().from(foundersSchema.responses).orderBy(desc(foundersSchema.responses.createdAt)).limit(50);
 
-  return <FoundersView all={all} pick={pick} week={week} people={people} answers={answers} />;
+  const stuck = await loadStuck();
+
+  return <FoundersView stuck={stuck} all={all} pick={pick} week={week} people={people} answers={answers} />;
 }

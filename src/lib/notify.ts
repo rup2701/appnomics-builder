@@ -9,8 +9,9 @@ export type BuildMail =
   | { kind: "done"; siteName: string; projectUrl: string; siteUrl: string; showcase?: boolean }
   | { kind: "failed"; siteName: string; projectUrl: string; stageLabel: string; retryPublish: boolean }
   // A change the owner approved did not go live. cause "change": the checks found a problem the repair could not fix.
+  // needsUs: the same check stopped it twice, so the owner is not told to try again.
   // cause "system": something broke on our side. `adminDetail` (job, phase, last lines) is only in the copy for the admin.
-  | { kind: "changeStopped"; siteName: string; projectUrl: string; cause: "change" | "system"; adminDetail?: string };
+  | { kind: "changeStopped"; siteName: string; projectUrl: string; cause: "change" | "system"; adminDetail?: string; needsUs?: boolean };
 
 const esc = (s: string) => s.replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]!);
 
@@ -25,6 +26,10 @@ export function buildEmail(m: BuildMail, forAdmin = false): { subject: string; t
       m.cause === "change"
         ? [`We could not apply your change to ${name}. Your live site is unchanged.`, "Open your project and ask again, in different words if you like."]
         : [`Your change to ${name} did not go live because something went wrong on our side. Your live site is unchanged.`, "We have been told and are looking into it. You can try again from your project."];
+    if (m.needsUs) {
+      subject = `${name}: we are fixing your change`;
+      lines = [`Your change to ${name} did not publish. Your live site is unchanged.`, "This one needs us, so there is nothing you need to do. We will email you when it is sorted."];
+    }
     if (forAdmin && m.adminDetail) lines = [...lines, `Details for you: ${m.adminDetail}`];
     cta = "Open your project";
   } else if (m.kind === "started") {
@@ -82,21 +87,27 @@ export async function sendEmail(
 /** Where the person opens the project from an email link. */
 export const projectLink = (env: Env, projectId: string) => `${(env.APP_URL || "https://builder.appnomics.dev").replace(/\/$/, "")}/projects/${projectId}`;
 
-/** Builds and sends the end-of-build email, and logs (never throws) the outcome. */
-export async function notifyBuildEnd(env: Env, to: string | undefined, m: BuildMail, fetchImpl?: typeof fetch) {
-  const msg = buildEmail(m);
+/** Builds and sends the end-of-build email, and logs (never throws) the outcome. Returns whether at least one email was accepted. */
+export async function notifyBuildEnd(env: Env, to: string | undefined, m: BuildMail, fetchImpl?: typeof fetch): Promise<boolean> {
+  const admin = env.ADMIN_NOTIFY_EMAIL?.trim();
+  const same = Boolean(admin && to && admin.toLowerCase() === to.toLowerCase());
+  let sent = false;
+  // When the admin is also the owner there is one email, and it carries the technical detail.
+  const msg = buildEmail(m, same);
   if (to) {
     const r = await sendEmail(env, to, msg, fetchImpl);
+    sent = r.ok;
     console.log(r.ok ? `worker: emailed ${m.kind} notice` : `worker: email not sent (${r.error})`);
   }
   // A copy for whoever runs the builder (ADMIN_NOTIFY_EMAIL), so every build start and end lands in one inbox.
   // Sent even when the person has no email on the build, and skipped when it would be the same address.
-  const admin = env.ADMIN_NOTIFY_EMAIL?.trim();
-  if (admin && admin.toLowerCase() !== (to ?? "").toLowerCase()) {
+  if (admin && !same) {
     const copy = buildEmail(m, true);
     const r = await sendEmail(env, admin, { ...copy, subject: `[copy] ${copy.subject}` }, fetchImpl);
+    sent = sent || r.ok;
     console.log(r.ok ? `worker: emailed admin copy of ${m.kind} notice` : `worker: admin copy not sent (${r.error})`);
   }
+  return sent;
 }
 
 /**

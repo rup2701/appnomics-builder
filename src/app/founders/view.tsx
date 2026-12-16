@@ -2,9 +2,9 @@ import type { ReactNode } from "react";
 import Link from "next/link";
 import type { foundersSchema } from "@/db/founders";
 import { PIPELINE_STAGES, type FoundersWeek, type Ticket } from "@/lib/founders/week";
-import { dueState, groupBuilt, repoName, sortPipeline, splitDated, stageCounts } from "@/lib/founders/present";
+import { dueState, groupBuilt, repoName, sortPipeline, splitDated, stageCounts, type StuckRow } from "@/lib/founders/present";
 import { PROPOSALS, proposalRows } from "@/lib/founders/proposals";
-import { deletePipelineAction, savePipelineAction } from "./actions";
+import { deletePipelineAction, freeChangeAction, savePipelineAction } from "./actions";
 import { CopyLink } from "./copy-link";
 
 type Person = typeof foundersSchema.pipeline.$inferSelect;
@@ -14,7 +14,7 @@ type Response = typeof foundersSchema.responses.$inferSelect;
  * What /founders draws, from data page.tsx has already loaded after the sign-in and admin check. Summary first: what needs
  * RP, then the week in numbers, then the detail, with long lists folded.
  */
-export function FoundersView({ all, pick, week, people, answers, today = new Date().toISOString().slice(0, 10) }: { all: { weekEnd: string }[]; pick?: string; week?: FoundersWeek; people: Person[]; answers: Response[]; today?: string }) {
+export function FoundersView({ stuck = [], all, pick, week, people, answers, today = new Date().toISOString().slice(0, 10) }: { stuck?: StuckRow[]; all: { weekEnd: string }[]; pick?: string; week?: FoundersWeek; people: Person[]; answers: Response[]; today?: string }) {
   const pipeline = sortPipeline(people);
   const due = pipeline.map((p) => ({ p, s: dueState(p, today) })).filter((x) => x.s);
   const urgent = week?.priorities.filter((t) => t.priority === "Urgent" || (t.due && t.due <= today)) ?? [];
@@ -41,10 +41,32 @@ export function FoundersView({ all, pick, week, people, answers, today = new Dat
       ) : null}
 
       {/* What needs RP, only when something does. */}
-      {(week?.shipped.notDeployed.length || due.length || urgent.length) ? (
+      {(stuck.length || week?.shipped.notDeployed.length || due.length || urgent.length) ? (
         <section aria-labelledby="needs" className="mt-6 rounded-3xl border border-amber-300/70 bg-amber-50 p-5">
           <h2 id="needs" className="text-lg">Needs you</h2>
           <ul className="mt-3 grid gap-3 md:grid-cols-3">
+            {stuck.length > 0 && (
+              <li className="rounded-2xl bg-white/80 p-3 text-sm" data-testid="stuck-changes">
+                <p className="font-medium">Changes that did not publish</p>
+                <ul className="mt-1.5 space-y-2.5">
+                  {stuck.map((s) => (
+                    <li key={`${s.projectId}-${s.msgId}`}>
+                      <span className="font-medium">{s.site}</span>: {s.change}
+                      <span className="block text-xs text-foreground/70">
+                        Tried {s.tries === 1 ? "once" : `${s.tries} times`}, last {nice(s.last.slice(0, 10))} · {s.emailed ? "email sent" : "no email was sent"}{s.ownerEmail ? <> · <a href={`mailto:${s.ownerEmail}`} className="underline">{s.ownerEmail}</a></> : null}
+                      </span>
+                      {s.needsUs && (
+                        <form action={freeChangeAction} className="mt-1">
+                          <input type="hidden" name="projectId" value={s.projectId} />
+                          <input type="hidden" name="msgId" value={s.msgId} />
+                          <button type="submit" className="rounded-full border border-foreground/25 px-3 py-1 text-xs hover:border-foreground/60">Fixed, let them try again</button>
+                        </form>
+                      )}
+                    </li>
+                  ))}
+                </ul>
+              </li>
+            )}
             {week && week.shipped.notDeployed.length > 0 && (
               <li className="rounded-2xl bg-white/80 p-3 text-sm">
                 <p className="font-medium">Run fly deploy</p>

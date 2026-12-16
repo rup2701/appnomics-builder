@@ -16,6 +16,7 @@ import os from "node:os";
 import path from "node:path";
 import { heroShot, parseSummary, runProcess, tail, type Db, type Job } from "./site-build";
 import { notifyBuildEnd, projectLink } from "../src/lib/notify";
+import { addFailure, deployFailureKind, failureKey, needsUsNote } from "../src/lib/builder/publish-failures";
 import type { Msg, WorkspaceState } from "../src/lib/workspace/types";
 import { webpToJpeg } from "../src/lib/builder/site-assets";
 
@@ -344,8 +345,8 @@ export async function runSiteChange(db: Db, job: Job, env: NodeJS.ProcessEnv = p
     return { ok: false, error: detail ? `${message} [${detail.slice(0, 400)}]` : message };
   };
   // A failure after the owner has already seen a preview puts them back at the preview, with a line saying what happened.
-  const backToReview = async (message: string, detail = ""): Promise<ChangeResult> => {
-    await setMsg(db, job.project_id, job.id, { status: "review", note: message.slice(0, 300), action: undefined, phase: undefined });
+  const backToReview = async (message: string, detail = "", extra: Partial<SiteChangeMsg> = {}): Promise<ChangeResult> => {
+    await setMsg(db, job.project_id, job.id, { status: "review", note: message.slice(0, 300), action: undefined, phase: undefined, ...extra });
     return { ok: false, error: detail ? `${message} [${detail.slice(0, 400)}]` : message };
   };
   // Where the time goes, per phase. One line in the worker log ("[timing] ...") and one entry in the job's log, so a slow change can be read afterwards.
@@ -398,8 +399,15 @@ export async function runSiteChange(db: Db, job: Job, env: NodeJS.ProcessEnv = p
     const briefName = (state.site?.brief as { name?: unknown } | undefined)?.name;
     const siteName = typeof briefName === "string" && briefName ? briefName : "Your site";
     /** Email the owner (when they gave an address) and always the admin, with the technical detail only in the admin's copy. */
-    const tellOwner = (cause: "change" | "system", adminDetail: string) =>
-      notifyBuildEnd(env, owner, { kind: "changeStopped", siteName, projectUrl: projectLink(env, job.project_id), cause, adminDetail: `job ${job.id}: ${adminDetail}`.slice(0, 1500) }).catch(() => {});
+    const tellOwner = (cause: "change" | "system", adminDetail: string, needsUs = false) =>
+      notifyBuildEnd(env, owner, { kind: "changeStopped", siteName, projectUrl: projectLink(env, job.project_id), cause, needsUs, adminDetail: `job ${job.id}: ${adminDetail}`.slice(0, 1500) }).catch(() => false);
+    /** Send the email, then the failure as it is kept on the change: what stopped it, whether the email went, and whether trying again can help. */
+    const recordFailure = async (cause: "change" | "system", kind: "check" | "system", detail: string, adminDetail: string) => {
+      const f = { at: new Date().toISOString(), kind, key: failureKey(detail) };
+      const { needsUs } = addFailure(msg.publishFailures, f);
+      const emailed = await tellOwner(cause, adminDetail, needsUs);
+      return addFailure(msg.publishFailures, { ...f, emailed });
+    };
 
     /**
      * After the owner approves (or at once, for a small wording change): the full e2e checks, then the deploy.
@@ -435,29 +443,29 @@ export async function runSiteChange(db: Db, job: Job, env: NodeJS.ProcessEnv = p
       const verifySec = secs(Date.now() - tVerify);
       if (!verdict.ok && verdict.kind === "change") {
         const back = await rollbackTo(what.baseHead);
+        const { publishFailures } = await recordFailure("change", "check", verdict.tail, `failed the checks after a repair${back ? "" : " and the code could not be rolled back"}: ${verdict.tail.slice(-500)}`);
         await setMsg(db, job.project_id, job.id, {
-          status: "failed",
+          status: "failed", publishFailures,
           error: "The automatic checks found a problem I could not fix, so I did not publish it. Your live site is unchanged.",
           action: undefined, phase: undefined, note: undefined, published: undefined,
         });
         await logTiming(`${kind}-failed-checks${how}`, { ...extra, verify: verifySec });
-        await tellOwner("change", `failed the checks after a repair${back ? "" : " and the code could not be rolled back"}: ${verdict.tail.slice(-500)}`);
         return { ok: false, error: `The checks failed. [${verdict.tail.slice(-400)}]` };
       }
       if (!verdict.ok) {
         await logTiming(`${kind}-system-failure${how}`, { ...extra, verify: verifySec });
-        await tellOwner("system", `the checks could not run${how}: ${verdict.tail.slice(-500)}`);
-        return await backToReview("Something went wrong on our side, so I did not publish it. Your live site is unchanged. I have been told. You can approve it again to retry.", verdict.tail);
+        const kept = await recordFailure("system", "system", verdict.tail, `the checks could not run${how}: ${verdict.tail.slice(-500)}`);
+        return await backToReview("Something went wrong on our side, so I did not publish it. Your live site is unchanged. I have been told. You can try publishing it again.", verdict.tail, kept);
       }
       await setMsg(db, job.project_id, job.id, { phase: "deploying" });
       const tDeploy = Date.now();
       const failed = await deployNow();
       await logTiming(failed === null ? `${kind}${how}` : `${kind}-deploy-failed${how}`, { ...extra, verify: verifySec, deploy: secs(Date.now() - tDeploy) });
       if (failed !== null) {
-        await tellOwner("system", `the deploy failed: ${failed}`);
-        return await backToReview("It did not publish. Your live site is unchanged. I have been told. You can approve it again to retry, or remove the change.", failed);
+        const kept = await recordFailure("system", deployFailureKind(failed), failed, `the deploy failed: ${failed}`);
+        return await backToReview(kept.needsUs ? needsUsNote(Boolean(owner)) : "It did not publish. Your live site is unchanged. I have been told. You can try publishing it again, or cancel the change.", failed, kept);
       }
-      await setMsg(db, job.project_id, job.id, { status: "done", published: true, action: undefined, phase: undefined, note: undefined });
+      await setMsg(db, job.project_id, job.id, { status: "done", published: true, action: undefined, phase: undefined, note: undefined, publishFailures: undefined, needsUs: undefined });
       // A fresh picture of the live site for the ready panel. Best effort: a failure leaves the old picture in place.
       if (url && (await heroShot(db, job, runDir, url, env))) {
         await db

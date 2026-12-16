@@ -69,11 +69,21 @@ type MsgBody =
       /** What changed, in the agent's own plain words (done). */
       summary?: string;
       error?: string;
+      /** Every time an approved change did not go live, newest last. Kept through a retry, so Scout and the card can say so; cleared when it publishes or the owner revises it. See src/lib/builder/publish-failures.ts. */
+      publishFailures?: PublishFailure[];
+      /** The same check stopped this change twice, so approving again would not help. The card stops offering it until the team frees the change on /founders, or the owner revises it. */
+      needsUs?: boolean;
       /** The section the picture shows, and which pictures exist. */
       anchor?: string;
       /** device: the screen the pictures were taken on. Missing means desktop (pictures from before APP-56). */
       snaps?: { before: boolean; after: boolean; device?: "phone" | "desktop" };
     };
+
+/**
+ * One publish that failed. `kind`: "check" when one of our checks stopped it, "system" for anything else. `key` is a fingerprint of the
+ * check's output, so the same failure is recognized without keeping technical text in the chat. `emailed`: whether the owner or the admin got the email.
+ */
+export type PublishFailure = { at: string; kind: "check" | "system"; key: string; emailed?: boolean };
 
 export type Msg = { id: number } & MsgBody;
 export type MsgInput = MsgBody;
