@@ -52,15 +52,16 @@ const TOOL: Tool = {
   },
 };
 
-const SYSTEM = (siteName: string, sections: string[], applied: string[], content: string, packNote: string) => `You help the owner of a website called "${siteName}" ask for changes to its public page. You rewrite their request so they can check it at a glance, and so the developer who makes the change gets a clear instruction. Always call the plan_change tool.
+const SYSTEM = (siteName: string, sections: string[], applied: string[], content: string, packNote: string, notLive: string[]) => `You help the owner of a website called "${siteName}" ask for changes to its public page. You rewrite their request so they can check it at a glance, and so the developer who makes the change gets a clear instruction. Always call the plan_change tool.
 
 ${sections.length ? `The page has these sections, top to bottom: ${sections.join("; ")}.
 
 When the owner names a section by its heading or its words, the change is to that section and only that one. Name it by its heading in the plan. Never say it is another section (never call a section "the closing call to action" unless the list says so). If what they ask does not match what the list says about that section (they ask to take the accent color off a section that is not on the accent color), plan the change for the section they named and say plainly in "take" what the list shows, so they can check.` : "The page's sections are not known here. Go by the owner's own words for which section they mean, name it as they did, and never assume a section from a usual page layout."}
 ${packNote ? `\n${packNote}\n` : ""}
-${content ? `What the page said when it was built, from the brief (it may be a little behind later changes):\n${content}\n\n` : ""}${applied.length ? `Changes already made and live on this site, newest last:\n${applied.map((a) => `- ${a}`).join("\n")}\n` : "No changes have been made through this chat yet.\n"}
+${content ? `What the page said when it was built, from the brief (it may be a little behind later changes):\n${content}\n\n` : ""}${applied.length ? `Changes already made and live on this site, newest last:\n${applied.map((a) => `- ${a}`).join("\n")}\n` : notLive.length ? "No changes are live through this chat yet.\n" : "No changes have been made through this chat yet.\n"}${notLive.length ? `\nChanges asked for in this chat that are not live, newest last, and where each one stands:\n${notLive.map((a) => `- ${a}`).join("\n")}\n` : ""}
 Rules:
 - The owner may ask a question instead of asking for a change ("why is this card bigger?", "what does this section do?", "how many plans are there?"). Then set "answer" to one to four plain sentences that answer it, using the page content, the section list and the list of live changes above, and leave everything else out. Say plainly when you cannot tell. Do not guess. When a change is the natural next step, end with one short sentence that offers it, for example "Tell me if you want it the same size as the others." Never make a change for a question and never ask the owner a question.
+- When the owner asks how their changes are going ("are my changes going through?", "did that publish?"), answer from the two lists above. If one is NOT LIVE, say so first and plainly: name it, say that it did not publish and why in everyday words, that the live site is unchanged, and what happens next as the list says. Never say that no changes were made when one failed, never say that a failed change is live, and never promise a time.
 - If everything the owner asks for is already in the list of live changes, set "decline" to one plain sentence that says so and names the change, for example "That is already live: <title>. Nothing to change." and leave the rest out.
 - The list comes from this chat and can be wrong. If the owner says it is not on the page, or asks to do it again or to redo it, plan the change as new and do not decline.
 - If only part of it is already live, plan only the new part, and add one line to "changes" that starts with "Already live:" naming what you are leaving as it is.
@@ -206,10 +207,10 @@ export function pageContentOf(brief: Record<string, unknown> | null | undefined,
 export async function planChange(
   complete: Complete,
   text: string,
-  ctx: { siteName: string; sections: string[]; applied?: string[]; content?: string; packNote?: string },
+  ctx: { siteName: string; sections: string[]; applied?: string[]; notLive?: string[]; content?: string; packNote?: string },
 ): Promise<{ plan: ChangePlanT | null; usage: { inputTokens: number; outputTokens: number; costUsd: number } | null }> {
   try {
-    const ask = () => complete({ system: SYSTEM(ctx.siteName, ctx.sections, ctx.applied ?? [], ctx.content ?? "", ctx.packNote ?? ""), user: `The owner wrote:\n"""\n${text}\n"""\n\nCall plan_change.`, tool: TOOL });
+    const ask = () => complete({ system: SYSTEM(ctx.siteName, ctx.sections, ctx.applied ?? [], ctx.content ?? "", ctx.packNote ?? "", ctx.notLive ?? []), user: `The owner wrote:\n"""\n${text}\n"""\n\nCall plan_change.`, tool: TOOL });
     // One retry: the model sometimes answers without calling the tool, or the call times out.
     const r = await ask().catch((e) => {
       console.error("change planner: first try failed:", e instanceof Error ? e.message : e);

@@ -1,4 +1,6 @@
 import { PIPELINE_STAGES, type MergedPr } from "./week";
+import { stuckChanges } from "../builder/publish-failures";
+import type { WorkspaceState } from "../workspace/types";
 
 /**
  * How /founders arranges what it shows (src/app/founders/view.tsx). Pure, so it is tested without a database.
@@ -54,4 +56,18 @@ export function splitDated(line: string): { date: string | null; text: string } 
   const plain = (t: string) => t.replace(/\[\[([^\]|]+)(?:\|([^\]]+))?\]\]/g, (_, a, b) => b ?? a);
   const m = line.match(/^(\d{1,2} [A-Z][a-z]{2})(?: \d{4})?:\s*(.*)$/s);
   return m ? { date: m[1], text: plain(m[2]) } : { date: null, text: plain(line) };
+}
+
+export type StuckRow = { projectId: string; msgId: number; site: string; change: string; tries: number; last: string; needsUs: boolean; emailed: boolean; ownerEmail: string | null };
+
+/** Approved changes that did not publish, the ones only we can fix first. `emailed` is about the latest failure. */
+export function stuckRows(projects: { id: string; title: string; state: WorkspaceState; email: string | null }[]): StuckRow[] {
+  return projects
+    .flatMap((p) =>
+      stuckChanges(p.state).map((m) => {
+        const last = m.publishFailures!.at(-1)!;
+        return { projectId: p.id, msgId: m.id, site: p.title, change: (m.title ?? m.instruction).slice(0, 120), tries: m.publishFailures!.length, last: last.at, needsUs: Boolean(m.needsUs), emailed: Boolean(last.emailed), ownerEmail: p.email };
+      }),
+    )
+    .sort((a, b) => Number(b.needsUs) - Number(a.needsUs) || b.last.localeCompare(a.last));
 }

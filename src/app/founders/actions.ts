@@ -6,6 +6,9 @@ import { getUser } from "@/lib/session";
 import { isAdmin } from "@/lib/admin";
 import { foundersDb, foundersSchema } from "@/db/founders";
 import { PIPELINE_STAGES } from "@/lib/founders/week";
+import { db as builderDb, schema } from "@/db";
+import { freeChange } from "@/lib/builder/publish-failures";
+import type { WorkspaceState } from "@/lib/workspace/types";
 
 /** Pipeline edits on /founders. Admins only (ADMIN_EMAILS); checked on every post. */
 async function guard() {
@@ -57,4 +60,18 @@ export async function deletePipelineAction(f: FormData) {
   const id = text(f, "id", 36);
   if (/^[0-9a-f-]{36}$/i.test(id)) await foundersDb().delete(foundersSchema.pipeline).where(eq(foundersSchema.pipeline.id, id));
   back(f);
+}
+
+/** After we fix what stopped an owner's change: the card offers publishing again. Emailing the owner stays with RP. */
+export async function freeChangeAction(f: FormData) {
+  await guard();
+  const id = text(f, "projectId", 36);
+  const msgId = Number(text(f, "msgId", 12));
+  if (/^[0-9a-f-]{36}$/i.test(id) && Number.isInteger(msgId)) {
+    await builderDb.transaction(async (tx) => {
+      const [row] = await tx.select({ state: schema.projects.state }).from(schema.projects).where(eq(schema.projects.id, id)).for("update");
+      if (row) await tx.update(schema.projects).set({ state: freeChange(row.state as WorkspaceState, msgId), updatedAt: new Date() }).where(eq(schema.projects.id, id));
+    });
+  }
+  redirect("/founders");
 }

@@ -28,7 +28,7 @@ export default function SiteChangeCard({ msg, projectId, siteUrl, busy, onAction
   const pic = (which: "before" | "after") => `/api/projects/${projectId}/snapshot?msg=${msg.id}&which=${which}&v=${msg.snapJobId ?? msg.jobId ?? ""}`;
 
   if (msg.status === "cancelled") return <p className="max-w-[92%] rounded-2xl bg-bubble px-3 py-2.5 text-md text-foreground/60">Canceled. Nothing was changed on your site.</p>;
-  if (msg.status === "removed") return <p className="max-w-[92%] rounded-2xl bg-bubble px-3 py-2.5 text-md text-foreground/72">Removed: “{msg.title ?? msg.instruction}”. Your site is as it was.</p>;
+  if (msg.status === "removed") return <p className="max-w-[92%] rounded-2xl bg-bubble px-3 py-2.5 text-md text-foreground/72">Removed: “{msg.title ?? msg.instruction}”. {msg.publishFailures?.length ? "It had not published, so your site is as it was." : "Your site is as it was."}</p>;
 
   const live = msg.status === "done";
   const adjustmentsList = msg.adjustments?.length ? (
@@ -156,7 +156,7 @@ export default function SiteChangeCard({ msg, projectId, siteUrl, busy, onAction
 
       {msg.status === "review" && (
         <>
-          <p className="text-md font-medium text-foreground">Here’s the change. It isn’t live yet.</p>
+          <p className="text-md font-medium text-foreground">{msg.publishFailures?.length ? "This change didn’t publish. It isn’t live." : "Here’s the change. It isn’t live yet."}</p>
           {msg.note && (
             <p role="status" className="mt-2 rounded-xl bg-foreground/[0.05] px-3 py-2 text-xs leading-relaxed text-foreground/88">
               {msg.note}
@@ -167,9 +167,12 @@ export default function SiteChangeCard({ msg, projectId, siteUrl, busy, onAction
           {!asking ? (
             <>
               <div className="mt-4 flex flex-wrap items-center gap-2">
-                <button type="button" disabled={busy} onClick={() => onAction({ approve: msg.id })} className={primary}>
-                  Approve and publish
-                </button>
+                {/* The same check stopped it twice: approving again would only fail again, so it is not offered. */}
+                {!msg.needsUs && (
+                  <button type="button" disabled={busy} onClick={() => onAction({ approve: msg.id })} className={primary}>
+                    {msg.publishFailures?.length ? "Try publishing again" : "Approve and publish"}
+                  </button>
+                )}
                 <button type="button" disabled={busy || (msg.revisions ?? 0) >= MAX_REVISIONS} onClick={() => setAsking(true)} className={secondary}>
                   Ask for a change
                 </button>
