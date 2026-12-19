@@ -76,12 +76,39 @@ export function isQuestion(text: string): boolean {
 
 export const MAX_REVISIONS = 5;
 
+/** The plan, requested revisions and agent reports remain separate: a request is not proof it was implemented. */
+export function changeHistory(m: ChangeMsg): string {
+  const plan = m.title ? `${m.title}: ${(m.changes ?? []).join("; ")}` : m.instruction;
+  const revisions = (m.adjustments ?? []).map((text, i) => `Revision ${i + 1} requested: ${text}`);
+  const executions = (m.executions ?? []).map((e) => [
+    ...(e.request && !m.adjustments?.[e.revision - 1] ? [`Revision ${e.revision} requested: ${e.request}`] : []),
+    `Agent report for ${e.stage === "repair" ? "publish repair" : e.revision ? `revision ${e.revision}` : "original change"}: ${e.report || "No report was recorded."}`,
+  ].join("\n"));
+  return [
+    `Original plan: ${plan}`,
+    ...(m.title ? [`Original instruction: ${m.instruction}`] : []),
+    ...revisions,
+    ...executions,
+    ...((m.earlierSummary ?? (!m.executions?.length ? m.summary : undefined)) ? [`Earlier card summary (may describe a request rather than the result): ${m.earlierSummary ?? m.summary}`] : []),
+  ].join("\n");
+}
+
 /** What has already been made live through the chat, newest last, for Scout to compare a new request with. Undone and removed changes are not in it. */
 export function appliedChanges(s: WorkspaceState, max = 10): string[] {
   return changeMsgs(s)
     .filter((m) => m.status === "done")
     .slice(-max)
-    .map((m) => (m.title ? `${m.title}: ${(m.changes ?? []).join("; ")}` : m.instruction).slice(0, 400));
+    .map(changeHistory);
+}
+
+/** Recent follow-up conversation after the latest change card, without including the earlier interview. */
+export function changeConversation(s: WorkspaceState, max = 6): string[] {
+  const lastChange = s.msgs.findLastIndex((m) => m.kind === "site_change");
+  if (lastChange < 0) return [];
+  return s.msgs.slice(lastChange + 1)
+    .filter((m) => m.kind === "user" || m.kind === "bot")
+    .slice(-max)
+    .map((m) => `${m.kind === "user" ? "Owner" : "Scout"}: ${"text" in m ? m.text : ""}`);
 }
 
 export function changesUsed(s: WorkspaceState): number {

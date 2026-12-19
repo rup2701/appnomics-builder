@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
-import { changeLimit, changesUsed, cleanInstruction, isMaking, isOpen, mergeWorkerUpdates, needsAnswer, siteIsLive, changeMsgs, MAX_REVISIONS } from "../src/lib/builder/site-change";
-import { formatTimings, findChangeCard, instructionFor, isPlainSummary, lastFinal, ownerSummary, parseFinal, parseVerify, patchChangeMsg, plainFiles, touchesPage, pageAnchor, previewAnchor, repairInstruction, beforeFileFor, pickPreview, previewNote, previewDevice } from "../worker/site-change";
+import { appliedChanges, changeConversation, changeLimit, changesUsed, cleanInstruction, isMaking, isOpen, mergeWorkerUpdates, needsAnswer, siteIsLive, changeMsgs, MAX_REVISIONS } from "../src/lib/builder/site-change";
+import { executionHistory, finalSince, formatTimings, findChangeCard, instructionFor, isPlainSummary, lastFinal, ownerSummary, parseFinal, parseVerify, patchChangeMsg, plainFiles, touchesPage, pageAnchor, previewAnchor, repairInstruction, beforeFileFor, pickPreview, previewNote, previewDevice } from "../worker/site-change";
+import { notLiveChanges } from "../src/lib/builder/publish-failures";
 import { initialState } from "../src/lib/workspace/state";
 import type { WorkspaceState } from "../src/lib/workspace/types";
 
@@ -72,6 +73,42 @@ test("lastFinal takes the last final line and skips broken lines", () => {
   assert.equal(lastFinal(t), "last one");
   assert.equal(lastFinal(""), "");
 });
+test("each successful run records its own report, never a previous run or the fallback card text", () => {
+  const old = Buffer.from(`${JSON.stringify({ final: "Old report" })}\n`);
+  assert.equal(finalSince(old, old.length).summary, "");
+  const next = Buffer.concat([old, Buffer.from(`${JSON.stringify({ final: "Added the page.\nVIEW: /about" })}\n`)]);
+  assert.equal(finalSince(next, old.length).summary, "Added the page.");
+  const m = { id: 1, kind: "site_change" as const, status: "working" as const, instruction: "Center it", summary: "Old card", feedback: "Add a page", lastFeedback: "Add a page", revisions: 1 };
+  const history = executionHistory(m, finalSince(next, old.length).summary);
+  assert.equal(history.earlierSummary, "Old card");
+  assert.deepEqual(history.executions, [{ revision: 1, request: "Add a page", report: "Added the page." }]);
+  assert.deepEqual(executionHistory({ ...m, ...history, feedback: "Another change", lastFeedback: "Another change", revisions: 2 }, "").executions?.at(-1), { revision: 2, request: "Another change" });
+  assert.deepEqual(executionHistory({ ...m, ...history }, "Fixed the link.", "repair").executions?.at(-1), { revision: 1, stage: "repair", report: "Fixed the link." });
+});
+test("Scout receives connected plans, revisions, execution reports and follow-up conversation", () => {
+  const s = live();
+  s.msgs = [
+    { id: 1, kind: "user", text: "Old interview" },
+    { id: 2, kind: "site_change", instruction: "Center the philosophy section", title: "Center philosophy", changes: ["Center the content"], adjustments: ["Add Learn More and a new page", "Change the button"], executions: [{ revision: 0, report: "Centered the section." }, { revision: 1, request: "Add Learn More and a new page", report: "Added the button and page." }], status: "done", published: true },
+    { id: 3, kind: "user", text: "Did you add the page?" },
+    { id: 4, kind: "bot", text: "I could not tell." },
+  ];
+  const context = appliedChanges(s)[0];
+  assert.match(context, /Original plan: Center philosophy/);
+  assert.match(context, /Original instruction: Center the philosophy section/);
+  assert.match(context, /Revision 1 requested: Add Learn More and a new page/);
+  assert.match(context, /Agent report for revision 1: Added the button and page/);
+  assert.match(context, /Revision 2 requested: Change the button/);
+  assert.doesNotMatch(context, /Agent report for revision 2/);
+  assert.deepEqual(changeConversation(s), ["Owner: Did you add the page?", "Scout: I could not tell."]);
+  const pending = { ...s, msgs: [{ ...s.msgs[1], status: "review", feedback: "Change the button" } as WorkspaceState["msgs"][number]] };
+  assert.equal(appliedChanges(pending).length, 0);
+  assert.match(notLiveChanges(pending)[0], /preview waiting/);
+  assert.match(notLiveChanges(pending)[0], /Revision 2 requested/);
+  const legacy = { ...s, msgs: [{ id: 2, kind: "site_change", instruction: "Center", status: "done", adjustments: ["Add a page"], summary: "Updated as you asked." } as WorkspaceState["msgs"][number]] };
+  assert.match(appliedChanges(legacy)[0], /Revision 1 requested: Add a page/);
+  assert.match(appliedChanges(legacy)[0], /Earlier card summary.*Updated as you asked/);
+});
 test("cleanInstruction trims, keeps line breaks and removes leading dashes", () => {
   assert.equal(cleanInstruction("  --site   make the\n\n headline   shorter "), "site make the\n\nheadline shorter");
   assert.equal(cleanInstruction("1. one\n2. two\n\n\n\n3. three"), "1. one\n2. two\n\n3. three");
@@ -124,11 +161,14 @@ test("a revision tells the agent what it did, where, and every earlier adjustmen
     summary: "The chef photo in Our Story now runs edge to edge with a light tint in your brand color.",
     anchor: "our-story",
     adjustments: ["the tint is too strong", "use a 30% tint"],
+    executions: [{ revision: 1, report: "Reduced the tint." }],
     feedback: "use a 30% tint",
   });
-  assert.ok(t.includes("What you told the owner you did: The chef photo in Our Story"));
+  assert.ok(t.includes("Latest card summary (it may restate the owner's request): The chef photo in Our Story"));
+  assert.ok(t.includes("Agent report for revision 1: Reduced the tint."));
   assert.ok(t.includes("The change is in the section #our-story."));
   assert.ok(t.includes("(1) the tint is too strong"));
+  assert.ok(t.includes("check the current code for what was actually made"));
   assert.ok(!t.includes("(2)"), "this round's feedback is not listed as an earlier adjustment");
   assert.ok(t.includes("VIEW: #our-story"));
   assert.ok(t.endsWith("asks for this revision: use a 30% tint"));

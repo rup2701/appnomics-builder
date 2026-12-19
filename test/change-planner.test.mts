@@ -27,6 +27,18 @@ assert.ok(seen.includes("already made and live") && seen.includes("Tighter JSON 
 await planChange(async (req) => { seen = req.system; return { input: { decline: "That is already live: x." }, usage: u }; }, "x", ctx);
 assert.ok(seen.includes("No changes have been made"));
 console.log("applied ok");
+{
+  let context = "";
+  await planChange(async (req) => { context = req.system; return { input: { answer: "I can check that." }, usage: u }; }, "the same section", {
+    ...ctx, applied: ["Original plan: Center the section\nRevision 1 requested: Add Learn More\nAgent report for revision 1: Added the button and page."],
+    conversation: ["Owner: Did you add the page?", "Scout: I could not tell."],
+  });
+  assert.match(context, /Revision 1 requested: Add Learn More/);
+  assert.match(context, /Agent report for revision 1: Added the button and page/);
+  assert.match(context, /Owner: Did you add the page/);
+  assert.match(context, /earlier answers may be mistaken/);
+  assert.match(context, /Never say a revision was implemented just because it was requested/);
+}
 import { pageContentOf } from "../src/lib/agents/change-planner";
 assert.equal(pageContentOf(null), "");
 assert.ok(pageContentOf({ blocks: [{ type: "pricing", plans: [{ name: "Starter", price: "$49" }] }] }).includes("Starter"));
