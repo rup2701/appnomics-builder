@@ -1,5 +1,5 @@
 import type { PublishFailure, WorkspaceState } from "@/lib/workspace/types";
-import { changeMsgs, type ChangeMsg } from "./site-change";
+import { changeHistory, changeMsgs, type ChangeMsg } from "./site-change";
 
 /**
  * When an approved change does not go live. Each failure is kept on the change, so a retry does not wipe it, Scout can answer
@@ -73,5 +73,5 @@ export function notLiveChanges(s: WorkspaceState, max = 8): string[] {
     .map((m) => ({ m, w: where(m) }))
     .filter((x): x is { m: ChangeMsg; w: string } => Boolean(x.w))
     .slice(-max)
-    .map(({ m, w }) => `${(m.title ?? m.instruction).slice(0, 160)}: ${w}`);
+    .map(({ m, w }) => `${(m.title ?? m.instruction).slice(0, 160)}: ${w}\n${changeHistory(m)}`);
 }

@@ -11,12 +11,13 @@
  */
 import { spawn } from "node:child_process";
 import { existsSync } from "node:fs";
-import { mkdir, readFile, rm, writeFile } from "node:fs/promises";
+import { mkdir, readFile, rm, stat, writeFile } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import { heroShot, parseSummary, runProcess, tail, type Db, type Job } from "./site-build";
 import { notifyBuildEnd, projectLink } from "../src/lib/notify";
 import { addFailure, deployFailureKind, failureKey, needsUsNote } from "../src/lib/builder/publish-failures";
+import { changeHistory } from "../src/lib/builder/site-change";
 import type { Msg, WorkspaceState } from "../src/lib/workspace/types";
 import { webpToJpeg } from "../src/lib/builder/site-assets";
 
@@ -115,6 +116,25 @@ export function lastFinal(transcript: string): string {
   return "";
 }
 
+/** Only this run's transcript can report its result; an older final is not evidence for the current run. */
+export function finalSince(transcript: Buffer, offset: number): ReturnType<typeof parseFinal> {
+  return parseFinal(lastFinal(transcript.subarray(offset).toString("utf8")));
+}
+
+export function executionHistory(msg: SiteChangeMsg, said: string, stage?: "repair"): Pick<SiteChangeMsg, "executions" | "earlierSummary"> {
+  const isRevision = Boolean(msg.feedback);
+  const request = msg.lastFeedback ?? msg.feedback;
+  return {
+    ...(!msg.executions?.length && msg.summary && !msg.earlierSummary ? { earlierSummary: msg.summary } : {}),
+    executions: [...(msg.executions ?? []), {
+      revision: isRevision || stage ? (msg.revisions ?? msg.adjustments?.length ?? 0) : 0,
+      ...(stage ? { stage } : {}),
+      ...(!stage && isRevision && request ? { request } : {}),
+      ...(said ? { report: said } : {}),
+    }],
+  };
+}
+
 /**
  * How the checks after approval ended, from the runner's `verify` command: one line "VERIFY {json}" and an exit code
  * (0 passed, 3 the change failed the checks, 4 the checks could not run). Anything else, a missing line included, counts as
@@ -160,15 +180,16 @@ function placeOf(anchor: string): string {
  * agent has no memory between rounds: what it already did and where, every earlier adjustment in order, and then the new one.
  * Without this, "make it 30%" loses which image and which tint it is about.
  */
-export function instructionFor(m: Pick<SiteChangeMsg, "instruction" | "feedback" | "adjustments" | "summary" | "anchor">): string {
+export function instructionFor(m: Pick<SiteChangeMsg, "instruction" | "feedback" | "adjustments" | "summary" | "anchor" | "executions">): string {
   if (!m.feedback) return m.instruction;
-  // The newest adjustment is this round's feedback (the change route appends it); the ones before it are already made.
+  // The newest adjustment is this round's feedback; an earlier attempt may have failed.
   const earlier = (m.adjustments ?? []).slice(0, -1);
   return [
     `${m.instruction}. You already made this change and committed it; it is not live yet.`,
-    m.summary ? `What you told the owner you did: ${m.summary}` : "",
+    m.summary ? `Latest card summary (it may restate the owner's request): ${m.summary}` : "",
+    ...(m.executions ?? []).map((e) => `Agent report for ${e.stage === "repair" ? "publish repair" : e.revision ? `revision ${e.revision}` : "original change"}: ${e.report || "No report was recorded."}`),
     m.anchor ? `The change is in ${placeOf(m.anchor)}.` : "",
-    earlier.length ? `The owner already asked for these adjustments, in order, and they are made: ${earlier.map((a, i) => `(${i + 1}) ${a}`).join(" ")}` : "",
+    earlier.length ? `The owner already asked for these adjustments, in order; check the current code for what was actually made: ${earlier.map((a, i) => `(${i + 1}) ${a}`).join(" ")}` : "",
     "This revision is about the same change, the same element and the same place, unless the owner clearly names something else. Keep the earlier adjustments unless the owner undoes one.",
     m.anchor ? `End with the same VIEW line as before (VIEW: ${m.anchor.startsWith("/") || m.anchor === "top" ? m.anchor : `#${m.anchor}`}) unless the revision moves the change.` : "",
     `The owner looked at the preview and asks for this revision: ${m.feedback}`,
@@ -364,6 +385,18 @@ export async function runSiteChange(db: Db, job: Job, env: NodeJS.ProcessEnv = p
     const url = state?.site?.build?.url;
     if (!state || !msg || !runDir || !url) return await bad("This site has no saved build to change.");
     const appDir = path.join(runDir, "app");
+    const transcriptPath = path.join(runDir, "transcript.jsonl");
+    const transcriptSize = () => stat(transcriptPath).then((s) => s.size, (e: NodeJS.ErrnoException) => {
+      if (e.code === "ENOENT") return 0;
+      throw e;
+    });
+    const readFinal = async (offset: number) => {
+      const transcript = await readFile(transcriptPath).catch((e: NodeJS.ErrnoException) => {
+        if (e.code === "ENOENT") return Buffer.alloc(0);
+        throw e;
+      });
+      return finalSince(transcript, offset);
+    };
     if (!existsSync(appDir)) return await bad("The finished site is no longer on the worker, so it cannot be changed. It has to be built again.");
     action = msg.action ?? "make";
     isRevision = Boolean(msg.feedback);
@@ -417,7 +450,7 @@ export async function runSiteChange(db: Db, job: Job, env: NodeJS.ProcessEnv = p
      *   preview, and the admin is emailed with the detail. No repair, because an agent cannot fix the worker.
      * Nothing goes live unless the checks pass.
      */
-    const verifyThenDeploy = async (what: { instruction: string; baseHead?: string }, kind: string, extra: Record<string, number | undefined> = {}): Promise<ChangeResult> => {
+    const verifyThenDeploy = async (what: { baseHead?: string }, kind: string, extra: Record<string, number | undefined> = {}): Promise<ChangeResult> => {
       await setMsg(db, job.project_id, job.id, { status: "publishing", phase: "checking" });
       const tVerify = Date.now();
       let how = "";
@@ -430,12 +463,18 @@ export async function runSiteChange(db: Db, job: Job, env: NodeJS.ProcessEnv = p
       if (!verdict.ok && verdict.kind === "change") {
         how += " repaired";
         await setMsg(db, job.project_id, job.id, { phase: "repairing" });
-        const fixed = await runProcess("npm", ["run", "change", "--", rel, repairInstruction(what.instruction, verdict.tail), "--site", "--repair"], {
+        const beforeRepair = await findChangeCard(db, job, 0);
+        if (!beforeRepair.msg) throw new Error("Cannot repair the change: the change card is missing.");
+        const repairOffset = await transcriptSize();
+        const fixed = await runProcess("npm", ["run", "change", "--", rel, repairInstruction(changeHistory(beforeRepair.msg), verdict.tail), "--site", "--repair"], {
           cwd: runner,
           env: { ...env, RUNNER_MAX_COST_USD: env.WORKER_CHANGE_MAX_USD ?? "3", RUNNER_MAX_TURNS: env.WORKER_REPAIR_MAX_TURNS ?? "40" },
         });
         const fixSummary = parseSummary(fixed.out);
         if (fixed.code === 0 && fixSummary?.stopReason === "finished" && fixSummary.checks?.typecheck && fixSummary.checks?.build) {
+          const current = await findChangeCard(db, job, 0);
+          if (!current.msg) throw new Error("Cannot save the repair report: the change card is missing.");
+          await setMsg(db, job.project_id, job.id, executionHistory(current.msg, (await readFinal(repairOffset)).summary, "repair"));
           await setMsg(db, job.project_id, job.id, { phase: "checking" });
           verdict = await verifyOnce();
         }
@@ -500,7 +539,7 @@ export async function runSiteChange(db: Db, job: Job, env: NodeJS.ProcessEnv = p
     // ---- publish the change the owner approved ----
     if (action === "publish") {
       // Publish what the owner saw: the last commit, without leftovers from a revision that was cut off (deployNow cleans them).
-      return await verifyThenDeploy({ instruction: msg.instruction, baseHead: msg.baseHead }, "publish");
+      return await verifyThenDeploy({ baseHead: msg.baseHead }, "publish");
     }
 
     // ---- make the change (or revise it) ----
@@ -533,6 +572,7 @@ export async function runSiteChange(db: Db, job: Job, env: NodeJS.ProcessEnv = p
     }
 
     // 3. The change. The instruction goes before --site: the runner reads the word after a flag as that flag's value.
+    const transcriptOffset = await transcriptSize();
     const tRunner = Date.now();
     const changed = await runProcess("npm", ["run", "change", "--", rel, instructionFor(msg), "--site"], {
       cwd: runner,
@@ -576,8 +616,7 @@ export async function runSiteChange(db: Db, job: Job, env: NodeJS.ProcessEnv = p
       .catch(() => {});
 
     // 4. Preview: the changed section, from the site started locally. Nothing is live.
-    const transcript = await readFile(path.join(runDir, "transcript.jsonl"), "utf8").catch(() => "");
-    const final = parseFinal(lastFinal(transcript));
+    const final = await readFinal(transcriptOffset);
     const said = final.summary;
     const anchor = previewAnchor(final.anchor, msg.anchor, isRevision);
     const afterDir = path.join(tmp, "after");
@@ -620,6 +659,7 @@ export async function runSiteChange(db: Db, job: Job, env: NodeJS.ProcessEnv = p
       feedback: undefined,
       note: previewNote(pick) ?? (after || !wantPictures ? undefined : "I could not make a preview picture, but the change passed its checks."),
       summary: ownerSummary(said, msg.changes, files, isRevision ? (msg.lastFeedback ?? msg.feedback) : undefined),
+      ...executionHistory(msg, said),
       snaps: { before: Boolean(before), after: Boolean(after), device },
       snapJobId: log.length ? job.id : undefined,
       anchor,
@@ -630,7 +670,7 @@ export async function runSiteChange(db: Db, job: Job, env: NodeJS.ProcessEnv = p
     // A small wording change goes live as soon as it is made, after the same checks as an approved change. If it cannot, it waits in the preview.
     if (msg.size === "small" && !isRevision) {
       await setMsg(db, job.project_id, job.id, { ...fields, status: "publishing", phase: "checking" });
-      return await verifyThenDeploy({ instruction: msg.instruction, baseHead }, "make-small", phases);
+      return await verifyThenDeploy({ baseHead }, "make-small", phases);
     }
     await logTiming(isRevision ? "revise" : "make", phases, summary.turns);
     await setMsg(db, job.project_id, job.id, { ...fields, status: "review" });

@@ -14,7 +14,7 @@ import { ChangeBody as Body } from "@/lib/builder/change-body";
 import { readPageSections } from "@/lib/builder/page-sections";
 import { fileFeatureRequest, PASSED_ON } from "@/lib/feature-requests";
 import type { Msg, WorkspaceState } from "@/lib/workspace/types";
-import { appliedChanges, changeLimit, changeMsgs, changesUsed, cleanInstruction, isMaking, isQuestion, MAX_REVISIONS, mergeWorkerUpdates, MIN_INSTRUCTION, needsAnswer, siteIsLive, type ChangeMsg } from "@/lib/builder/site-change";
+import { appliedChanges, changeConversation, changeLimit, changeMsgs, changesUsed, cleanInstruction, isMaking, isQuestion, MAX_REVISIONS, mergeWorkerUpdates, MIN_INSTRUCTION, needsAnswer, siteIsLive, type ChangeMsg } from "@/lib/builder/site-change";
 import { notLiveChanges } from "@/lib/builder/publish-failures";
 import { wakeWorker } from "@/lib/wake-worker";
 
@@ -176,7 +176,9 @@ export async function POST(req: Request, ctx: { params: Promise<{ id: string }> 
     const liveUrl = state.site?.build?.url;
     const live = typeof liveUrl === "string" && /^https:\/\//.test(liveUrl) ? await readPageSections(liveUrl) : [];
     const sections = live.length ? live : sectionsOf(brief);
-    const { plan, usage } = await planChange(anthropicComplete({ apiKey, model, timeoutMs: 30000, maxTokens: 3000 }), text + note, { siteName, sections, applied: appliedChanges(state), notLive: notLiveChanges(state), content: pageContentOf(brief), packNote: packNoteOf(brief) });
+    const [current] = await db.select({ state: schema.projects.state }).from(schema.projects).where(eq(schema.projects.id, p.id));
+    const context = mergeWorkerUpdates(state, state, current?.state as WorkspaceState | undefined);
+    const { plan, usage } = await planChange(anthropicComplete({ apiKey, model, timeoutMs: 30000, maxTokens: 3000 }), text + note, { siteName, sections, applied: appliedChanges(context), notLive: notLiveChanges(context), conversation: changeConversation(context), content: pageContentOf(brief), packNote: packNoteOf(brief) });
     if (usage) await logUsage({ projectId: p.id, step: "change_plan", model, inputTokens: usage.inputTokens, outputTokens: usage.outputTokens, costUsd: usage.costUsd }).catch(() => {});
     // A question, or something that cannot be done: the chat keeps what the owner wrote and the reply, and nothing is queued.
     // Something the Builder cannot do yet is never just refused: it is filed as a request for the team, and the owner is told.
