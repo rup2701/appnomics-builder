@@ -14,6 +14,8 @@ import { adminFailed, patchSiteBuild as patchSiteBuildDb, runSiteAdmin, runSiteB
 import { failSiteChangeMsg, runSiteChange } from "./site-change";
 import { refuseIfArchived } from "./archived-job";
 import { idleStopMs } from "./idle";
+import path from "node:path";
+import { assertDiskRoom, DISK_JOBS, emailDiskProblem, isNoSpace, LowDiskError, pruneOnStart } from "./disk";
 
 // The agent saves its work with git commits. The worker image has no git identity of its own, and without one the
 // commit fails ("Author identity unknown"). Environment variables work for every child process and cannot be lost on a redeploy.
@@ -140,6 +142,26 @@ async function main() {
     await fail(j, new Error("The builder restarted while this build was running."));
     await pool.query(`UPDATE jobs SET finished_at = now() WHERE id = $1`, [j.id]);
   }
+  // Old build folders no site uses are cleared in the background (WORKER_PRUNE_RUNS=1, on Fly only); a job short on room waits for it.
+  const pruning = pruneOnStart(pool);
+  let diskMailed = false;
+  /** Tells the team once per wake when the disk is the problem, with the real cause. */
+  const diskProblem = async (job: { id: string; project_id: string; type: string }, detail: string) => {
+    if (diskMailed) return;
+    diskMailed = await emailDiskProblem(process.env, job, detail);
+  };
+  /** A job that writes build folders checks for room first; when short, it waits for the clearing and checks again. */
+  const checkRoom = async () => {
+    if (process.env.WORKER_SITE_MODE !== "real" || !process.env.RUNNER_DIR) return;
+    const runs = path.join(process.env.RUNNER_DIR, "runs");
+    try {
+      await assertDiskRoom(runs);
+    } catch (e) {
+      if (!(e instanceof LowDiskError)) throw e;
+      await pruning;
+      await assertDiskRoom(runs);
+    }
+  };
   console.log(`worker: waiting for jobs (site builds: ${process.env.WORKER_SITE_MODE === "real" ? "REAL" : "practice"})`);
   const stopAfter = idleStopMs();
   if (stopAfter) console.log(`worker: sleeps after ${stopAfter / 60_000} minutes with no job`);
@@ -170,6 +192,7 @@ async function main() {
         console.log(`worker: job ${job.id} refused, the project is archived`);
         continue;
       }
+      if (DISK_JOBS.has(job.type)) await checkRoom();
       if (job.type === "build") await runBuild(job);
       else if (job.type === "site_build") {
         // Real builds spend money, so they only run when WORKER_SITE_MODE=real. The default is the practice run.
@@ -187,6 +210,7 @@ async function main() {
       else if (job.type === "site_change") {
         if (process.env.WORKER_SITE_MODE !== "real") throw new Error("Site changes only run in real mode.");
         const r = await runSiteChange(pool, job);
+        if (!r.ok && isNoSpace(r.error)) await diskProblem(job, `A change failed with: ${(r.error ?? "").slice(0, 300)}`);
         if (!r.ok) {
           await pool.query(`UPDATE jobs SET status = 'failed', error = $2, finished_at = now() WHERE id = $1`, [job.id, r.error ?? "failed"]);
           continue;
@@ -196,6 +220,8 @@ async function main() {
       await pool.query(`UPDATE jobs SET status = 'done', finished_at = now() WHERE id = $1`, [job.id]);
     } catch (e) {
       console.error("worker: job failed", e);
+      if (e instanceof LowDiskError) await diskProblem(job, `Only ${e.freeGb} GB was free, so the job did not start.`);
+      else if (isNoSpace(e)) await diskProblem(job, `A job failed with: ${(e instanceof Error ? e.message : String(e)).slice(0, 300)}`);
       if (job.type === "site_change") {
         await failSiteChangeMsg(pool, job, e instanceof Error ? e.message : String(e));
         await pool.query(`UPDATE jobs SET status = 'failed', error = $2, finished_at = now() WHERE id = $1`, [job.id, e instanceof Error ? e.message : String(e)]);
