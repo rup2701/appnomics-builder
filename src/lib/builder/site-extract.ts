@@ -57,8 +57,14 @@ export type SiteSnapshot = {
   brand?: SiteBrand | null;
 };
 
-export const MAX_PAGES = 7;
-export const MAX_TEXT_CHARS = 40_000;
+/** Pages read from one site, the home page included. The company brief holds up to 20 (import-to-company-brief.ts). */
+export const MAX_PAGES = 15;
+/** All the text kept from one read, for the brief. */
+export const MAX_TEXT_CHARS = 120_000;
+/** The part of that text the reading model sees (site-import.ts), so a bigger read does not cost more. */
+export const MODEL_TEXT_CHARS = 40_000;
+/** Pages fetched at the same time. Each fetch waits at most 10 seconds and the whole read 60, so 15 pages fit. */
+export const FETCH_AT_ONCE = 3;
 /** One paragraph is kept whole up to this size: an artist statement or a story is often one long paragraph (about 500 characters on a typical About page). */
 export const MAX_LINE_CHARS = 3000;
 /** Lines up to this size are kept as before; longer ones must have no text blocks inside them. */
@@ -342,9 +348,8 @@ async function crawlFromHome(home: { url: string; html: string }, deps: CrawlDep
   const { chosen, skipped } = planSubpages(first.links, home.url, MAX_PAGES + 1);
   if (!first.page.text.trim()) skipped.set(key(home.url), homeRenderError ? "could not be opened or read" : "no readable text");
   const readVia = new Map<string, string>();
-  for (const next of chosen) {
-    if (pages.length >= MAX_PAGES) { skipped.set(key(next), `page limit (${MAX_PAGES} pages a read)`); continue; }
-    if (deps.signal?.aborted) { skipped.set(key(next), "the read took too long"); continue; }
+  // A few pages are fetched at once, but they are kept in the order they were chosen, so the same pages are read every time.
+  const fetchPage = async (next: string): Promise<Page | "empty" | "failed"> => {
     try {
       const r = await safeFetchHtml(next, deps);
       let page = extractPage(r.html, r.url);
@@ -352,15 +357,31 @@ async function crawlFromHome(home: { url: string; html: string }, deps: CrawlDep
         const rendered = await (deps.renderPage ?? renderSite)(r.url, deps.signal);
         if (rendered) page = extractPage(rendered.html, rendered.url);
       }
-      if (!page.page.text.trim()) { skipped.set(key(next), "no readable text"); continue; }
+      return page.page.text.trim() ? page : "empty";
+    } catch {
+      return "failed";
+    }
+  };
+  let at = 0;
+  while (at < chosen.length) {
+    if (pages.length >= MAX_PAGES) break;
+    if (deps.signal?.aborted) break;
+    // Never fetch more than the pages still wanted, so a page that is not needed is not fetched.
+    const batch = chosen.slice(at, at + Math.min(FETCH_AT_ONCE, MAX_PAGES - pages.length));
+    at += batch.length;
+    const results = await Promise.all(batch.map(fetchPage));
+    batch.forEach((next, i) => {
+      const page = results[i];
+      if (page === "failed") { skipped.set(key(next), deps.signal?.aborted ? "the read took too long" : "could not be opened or read"); return; }
+      if (page === "empty") { skipped.set(key(next), "no readable text"); return; }
+      if (pages.length >= MAX_PAGES) { skipped.set(key(next), `page limit (${MAX_PAGES} pages a read)`); return; }
       const same = pages.find((p) => p.page.url === page.page.url || (page.page.text.trim() && p.page.text === page.page.text));
-      if (same) { skipped.set(key(next), `the same page as ${new URL(same.page.url).pathname}, which is read`); continue; }
+      if (same) { skipped.set(key(next), `the same page as ${new URL(same.page.url).pathname}, which is read`); return; }
       pages.push(page);
       readVia.set(key(next), key(page.page.url));
-    } catch {
-      skipped.set(key(next), deps.signal?.aborted ? "the read took too long" : "could not be opened or read");
-    }
+    });
   }
+  for (const next of chosen.slice(at)) skipped.set(key(next), pages.length >= MAX_PAGES ? `page limit (${MAX_PAGES} pages a read)` : "the read took too long");
   let room = MAX_TEXT_CHARS;
   const kept: PageText[] = [];
   const truncated = new Set<string>();

@@ -38,7 +38,7 @@ Before saying a change is done: `npm run typecheck` and `npm test`.
 
 ## Reading JavaScript websites
 
-The website reader first tries each page's HTML, then uses the separate renderer in `renderer/` if that page has no readable text. It reads up to seven pages, including product, service and other content pages linked from navigation, with a 60-second crawl limit. Scout says when pages were skipped. Chromium runs as a separate user in new network and process namespaces; the renderer fetches only public, same-origin GET requests and limits their size and time. Sites that need third-party scripts or APIs may still not work. The renderer is not used unless both `SITE_RENDER_URL` and `SITE_RENDER_SECRET` are set.
+The website reader first tries each page's HTML, then uses the separate renderer in `renderer/` if that page has no readable text. It reads up to 15 pages, three at a time, including product, service and other content pages linked from navigation, with a 60-second crawl limit. It keeps up to 120,000 characters of text for the brief; the model that reads the facts sees the first 40,000, so a bigger read does not cost more. Scout says when pages were skipped. Chromium runs as a separate user in new network and process namespaces; the renderer fetches only public, same-origin GET requests and limits their size and time. Sites that need third-party scripts or APIs may still not work. The renderer is not used unless both `SITE_RENDER_URL` and `SITE_RENDER_SECRET` are set.
 
 To try it locally, with Docker running, use one terminal:
 
