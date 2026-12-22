@@ -42,7 +42,7 @@ await test("the link list says why each page was not read", async () => {
   assert.equal(link("/about").why, undefined);
 });
 await test("pages over the limit are named as such", async () => {
-  const many = doc("Studio", Array.from({ length: 12 }, (_, i) => `<a href="/work-${i}">Work ${i}</a>`).join(""));
+  const many = doc("Studio", Array.from({ length: MAX_PAGES + 5 }, (_, i) => `<a href="/work-${i}">Work ${i}</a>`).join(""));
   const f = (async (u: string) => page(new URL(u).pathname === "/" ? many : doc("W", `<p>Work page ${u}</p>`))) as unknown as typeof fetch;
   const s = await crawlSite("studio.example.com", { fetchImpl: f, resolve: pub });
   assert.equal(s.pages.length, MAX_PAGES);

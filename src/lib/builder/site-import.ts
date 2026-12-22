@@ -1,6 +1,6 @@
 import { z } from "zod";
 import type { Complete, Tool } from "@/lib/agents/model-interviewer";
-import { splitSections, MAX_SECTIONS, type Section, type SiteSnapshot } from "./site-extract";
+import { splitSections, MAX_SECTIONS, MODEL_TEXT_CHARS, type Section, type SiteSnapshot } from "./site-extract";
 
 /**
  * From the text of someone's existing website to a draft for the interview. The model only copies what the pages say into a fixed shape;
@@ -505,6 +505,19 @@ function lenient<T extends z.ZodRawShape>(schema: z.ZodObject<T>, input: unknown
 /** What the person is building: a menu (food) or a list of works or products (catalog). When it is not given, the site itself decides. */
 export type Expect = "menu" | "catalog";
 
+/** The pages the reading model sees: the same order, cut at MODEL_TEXT_CHARS in all. The brief still gets every page that was read. */
+export function modelPages<P extends { text: string }>(pages: P[], limit = MODEL_TEXT_CHARS): P[] {
+  let room = limit;
+  const out: P[] = [];
+  for (const p of pages) {
+    if (room <= 0) break;
+    const text = p.text.slice(0, room);
+    room -= text.length;
+    out.push({ ...p, text });
+  }
+  return out;
+}
+
 export async function mapSnapshot(complete: Complete, snap: SiteSnapshot, menuComplete: Complete = complete, expect?: Expect): Promise<{ result: ImportResult; usage: Usage | null }> {
   const body = [
     `Website: ${snap.rootUrl}`,
@@ -512,7 +525,7 @@ export async function mapSnapshot(complete: Complete, snap: SiteSnapshot, menuCo
     snap.phones.length ? `Phone links: ${snap.phones.join(", ")}` : "",
     snap.emails.length ? `Email links: ${snap.emails.join(", ")}` : "",
     snap.structured.length ? `Structured data the site publishes: ${JSON.stringify(snap.structured).slice(0, 3000)}` : "",
-    ...snap.pages.map((p) => `--- Page ${p.url} (${p.title}) ---\n${p.text}`),
+    ...modelPages(snap.pages).map((p) => `--- Page ${p.url} (${p.title}) ---\n${p.text}`),
   ]
     .filter(Boolean)
     .join("\n\n");

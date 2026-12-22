@@ -8,7 +8,7 @@ import { companyPicturesWanted, fetchCompanyPictures, withoutPictures } from "..
 import { makeCompanyInterviewer, linkIn, colorIn, picturesFound, COMPANY_ASK_LINK, COMPANY_NO_SITE } from "../src/lib/agents/company-interviewer";
 import type { CompanyRead } from "../src/lib/builder/read-website";
 import { briefCard, companyCard, isCompany, normalizePack } from "../src/lib/builder/site-brief";
-import { extractPage, originalImage, planSubpages } from "../src/lib/builder/site-extract";
+import { extractPage, MAX_PAGES, originalImage, planSubpages } from "../src/lib/builder/site-extract";
 import { checklist, companyReadyText, packFor } from "../worker/site-build";
 import { initialState } from "../src/lib/workspace/state";
 import type { WorkspaceState } from "../src/lib/workspace/types";
@@ -477,12 +477,12 @@ await test("stats in the hero are results with numbers, word for word; services 
   assert.match(t, /Your services, as written under "Our Services"/);
   assert.match(t, /MVP Packages: Packages designed for doers \(2 cards\)/);
   const incomplete = foundText(brief, 2, [
-    { href: "https://studio.example/a", text: "A", read: false, why: "page limit (7 pages a read)" },
-    { href: "https://studio.example/a#section", text: "A", read: false, why: "page limit (7 pages a read)" },
+    { href: "https://studio.example/a", text: "A", read: false, why: `page limit (${MAX_PAGES} pages a read)` },
+    { href: "https://studio.example/a#section", text: "A", read: false, why: `page limit (${MAX_PAGES} pages a read)` },
     { href: "https://studio.example/b", text: "B", read: false, why: "no readable text" },
     { href: "https://studio.example/", text: "Home", read: true, why: "only part of the page fit in the text limit" },
   ]);
-  assert.match(incomplete, /left out 1 more page.*up to 7 pages/);
+  assert.match(incomplete, new RegExp(`left out 1 more page.*up to ${MAX_PAGES} pages`));
   assert.match(incomplete, /couldn't read 1 other page/);
   assert.match(incomplete, /could only read part of 1 page/);
   assert.match(incomplete, /didn't find these in the pages I read/);

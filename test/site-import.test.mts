@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { assertPublicUrl, ImportError, isBlockedAddress, safeFetchHtml, MAX_BYTES } from "../src/lib/builder/safe-fetch";
-import { crawlSite, extractPage, pickSubpages, splitSections } from "../src/lib/builder/site-extract";
+import { crawlSite, extractPage, pickSubpages, splitSections, FETCH_AT_ONCE, MAX_PAGES, MAX_TEXT_CHARS, MODEL_TEXT_CHARS } from "../src/lib/builder/site-extract";
+import { modelPages } from "../src/lib/builder/site-import";
 
 let failed = 0;
 async function test(name: string, fn: () => Promise<void> | void) {
@@ -209,7 +210,7 @@ await test("JavaScript-only subpages are rendered and failed pages do not consum
   assert.equal(link("/empty").read, false);
 });
 await test("the text limit reports partially read and omitted pages honestly", async () => {
-  const paragraphs = Array.from({ length: 20 }, (_, i) => `<p>${i} ${"long text ".repeat(250)}</p>`).join("");
+  const paragraphs = Array.from({ length: Math.ceil(MAX_TEXT_CHARS / 2500) + 10 }, (_, i) => `<p>${i} ${"long text ".repeat(250)}</p>`).join("");
   const home = html(`<a href="/about">About</a>${paragraphs}`);
   const fetchImpl = (async (u: string) => page(new URL(u).pathname === "/" ? home : html("<p>About our company.</p>"))) as unknown as typeof fetch;
   const s = await crawlSite("lunacafe.com", { fetchImpl, resolve: pub });
@@ -218,6 +219,48 @@ await test("the text limit reports partially read and omitted pages honestly", a
   const about = s.linksSeen.find((l) => new URL(l.href).pathname === "/about")!;
   assert.equal(about.read, false);
   assert.match(about.why ?? "", /text limit/);
+});
+await test("up to MAX_PAGES pages are read a few at a time, kept in the order they were chosen", async () => {
+  const links = Array.from({ length: MAX_PAGES + 4 }, (_, i) => `<a href="/services-${i}">Service ${i}</a>`).join("");
+  const home = html(`${links}<h1>Home</h1><p>What we do.</p>`);
+  let inFlight = 0, most = 0, fetched = 0;
+  const fetchImpl = (async (u: string) => {
+    const path = new URL(u).pathname;
+    if (path === "/") return page(home);
+    fetched++;
+    inFlight++;
+    most = Math.max(most, inFlight);
+    // Later pages answer first, so the order kept cannot come from the order they arrive in.
+    const n = Number(path.split("-")[1]);
+    await new Promise((r) => setTimeout(r, 30 - (n % FETCH_AT_ONCE) * 10));
+    inFlight--;
+    return page(html(`<h1>Service ${n}</h1><p>Details for service ${n}.</p>`));
+  }) as unknown as typeof fetch;
+  const s = await crawlSite("lunacafe.com", { fetchImpl, resolve: pub });
+  assert.equal(s.pages.length, MAX_PAGES);
+  assert.deepEqual(s.pages.slice(1).map((p) => new URL(p.url).pathname), Array.from({ length: MAX_PAGES - 1 }, (_, i) => `/services-${i}`));
+  assert.ok(most <= FETCH_AT_ONCE && most > 1, `fetched ${most} at once`);
+  assert.equal(fetched, MAX_PAGES - 1, "pages past the limit are not fetched");
+  const over = s.linksSeen.find((l) => new URL(l.href).pathname === `/services-${MAX_PAGES - 1}`)!;
+  assert.equal(over.read, false);
+  assert.match(over.why ?? "", /page limit/);
+});
+await test("a page that repeats one already read does not use up a page", async () => {
+  const home = html(`<a href="/about">About</a><a href="/about-1">About</a><a href="/contact">Contact</a><h1>Home</h1><p>Welcome.</p>`);
+  const fetchImpl = (async (u: string) => {
+    const path = new URL(u).pathname;
+    return page(path === "/" ? home : path === "/contact" ? html("<p>Write to us.</p>") : html("<p>Our story.</p>"));
+  }) as unknown as typeof fetch;
+  const s = await crawlSite("lunacafe.com", { fetchImpl, resolve: pub });
+  assert.deepEqual(s.pages.map((p) => new URL(p.url).pathname).sort(), ["/", "/about", "/contact"]);
+});
+await test("the reading model sees at most MODEL_TEXT_CHARS, in page order, while the read keeps more", () => {
+  const pages = [{ url: "a", text: "x".repeat(30_000) }, { url: "b", text: "y".repeat(30_000) }, { url: "c", text: "z".repeat(30_000) }];
+  const seen = modelPages(pages);
+  assert.deepEqual(seen.map((p) => p.url), ["a", "b"]);
+  assert.equal(seen.reduce((n, p) => n + p.text.length, 0), MODEL_TEXT_CHARS);
+  assert.equal(pages[1].text.length, 30_000, "the pages themselves are not cut");
+  assert.ok(MAX_TEXT_CHARS > MODEL_TEXT_CHARS);
 });
 await test("a home page that fails is a plain error", async () => {
   await assert.rejects(crawlSite("lunacafe.com", { fetchImpl: (async () => { throw new Error("x"); }) as unknown as typeof fetch, resolve: pub }), /could not open/);
