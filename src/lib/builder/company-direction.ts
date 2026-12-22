@@ -33,10 +33,17 @@ const KIND: [DirectionName, RegExp][] = [
 
 const first = (rules: [DirectionName, RegExp][], text: string | null | undefined) => (text ? rules.find(([, re]) => re.test(text))?.[0] ?? null : null);
 
-/** The direction and why, from the owner's visual words, tone and what the company does (in that order). */
-export function chooseDirection(o: { visual?: string | null; tone?: string | null; vertical?: string | null }): { direction: DirectionName; why: string } {
+/** Why a direction was chosen from the sites the owner admires. It never names them or describes their design. */
+export const ADMIRED_WHY = "to suit the sites you admire";
+
+/**
+ * The direction and why, from the owner's visual words, the sites they admire (read silently, admired-look.ts), their tone and
+ * what the company does, in that order.
+ */
+export function chooseDirection(o: { visual?: string | null; admired?: DirectionName | null; tone?: string | null; vertical?: string | null }): { direction: DirectionName; why: string } {
   const v = first(VISUAL, o.visual);
   if (v) return { direction: v, why: `from how you described the look ("${o.visual}")` };
+  if (o.admired) return { direction: o.admired, why: ADMIRED_WHY };
   const t = first(TONE, o.tone);
   if (t) return { direction: t, why: `to match the feel you want (${o.tone})` };
   const k = first(KIND, o.vertical);

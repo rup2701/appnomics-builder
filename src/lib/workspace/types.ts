@@ -162,6 +162,8 @@ export type CompanyAnswers = {
   icons?: "line" | "filled" | "photos" | "illustrations" | "type";
   /** Sites or brands the owner admires. */
   inspiration?: string[];
+  /** What code read from those sites, as a silent cue for the suggested look (admired-look.ts). Never shown or named to the owner. */
+  admired?: { direction: "Editorial" | "Precise" | "Ledger"; fonts: { display?: string; headings?: string; body?: string } };
   /** Fonts on top of the direction, kept from the current site (or asked for). */
   fonts?: { display?: string; headings?: string; labels?: string; body?: string };
   /** Fonts named outside the library, and the library font used instead, said back to the owner. */
