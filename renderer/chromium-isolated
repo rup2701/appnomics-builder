@@ -1,0 +1,12 @@
+#!/bin/sh
+set -eu
+for arg in "$@"; do
+  case "$arg" in
+    --user-data-dir=/tmp/playwright_chromiumdev_profile-*)
+      profile=${arg#--user-data-dir=}
+      chown renderer:renderer "$profile"
+      ;;
+  esac
+done
+exec setpriv --reuid=renderer --regid=renderer --init-groups \
+  unshare --user --map-root-user --net --pid --fork --kill-child /usr/bin/chromium "$@"

@@ -13,7 +13,9 @@ export type CompanyRead = {
   costUsd: number; inputTokens: number; outputTokens: number;
 };
 export type ReadCompanyWebsite = (url: string) => Promise<CompanyRead>;
-export type CompanySnap = Pick<SiteSnapshot, "rootUrl" | "pages" | "emails" | "phones" | "socials" | "images" | "brand" | "contactForm">;
+export type CompanySnap = Pick<SiteSnapshot, "rootUrl" | "pages" | "emails" | "phones" | "socials" | "images" | "brand" | "contactForm"> & {
+  linksSeen?: SiteSnapshot["linksSeen"];
+};
 
 /**
  * What the interview keeps of a read: each page's words and the shapes of its sections (card rows, accordions), the contact form,
@@ -26,6 +28,7 @@ export function companySnap(snap: SiteSnapshot): CompanySnap {
     pages: snap.pages.map((p) => ({ url: p.url, title: p.title, text: p.text, ...(p.shapes?.length ? { shapes: p.shapes } : {}) })),
     emails: snap.emails, phones: snap.phones, socials: snap.socials, images: snap.images, brand: snap.brand ?? null,
     ...(snap.contactForm ? { contactForm: snap.contactForm } : {}),
+    ...(snap.linksSeen?.length ? { linksSeen: snap.linksSeen } : {}),
   };
 }
 

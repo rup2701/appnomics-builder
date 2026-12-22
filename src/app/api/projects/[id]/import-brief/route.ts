@@ -18,7 +18,7 @@ import baseBrief from "@/lib/builder/artist-base-brief.json";
 
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
-export const maxDuration = 60;
+export const maxDuration = 120;
 
 const PER_HOUR = Number(process.env.SITE_IMPORT_LIMIT_PER_HOUR) > 0 ? Number(process.env.SITE_IMPORT_LIMIT_PER_HOUR) : 5;
 const fail = (error: string, status: number) => NextResponse.json({ error }, { status });

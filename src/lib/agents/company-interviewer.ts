@@ -1,5 +1,6 @@
 import { importToCompanyBrief, isOwnSitePicture, useSitePictures, MAX_SITE_IMAGES, type Consent } from "@/lib/builder/import-to-company-brief";
-import type { ReadCompanyWebsite } from "@/lib/builder/read-website";
+import type { CompanySnap, ReadCompanyWebsite } from "@/lib/builder/read-website";
+import { MAX_PAGES } from "@/lib/builder/site-extract";
 import { answerAside, fallbackAside, isAside } from "./scout-asides";
 import type { Complete } from "./model-interviewer";
 import { validateCompanyBrief, type CompanyBriefT } from "@/lib/builder/company-brief";
@@ -62,7 +63,7 @@ const host = (u: string) => { try { return new URL(u).hostname.replace(/^www\./,
 const pageName = (from: string) => from === "/" ? "Home" : from.replace(/^\/|\/$/g, "").split("/").pop()!.split("-").map((w) => (/^(mvp|faq|ai|seo)$/i.test(w) ? w.toUpperCase() : w[0].toUpperCase() + w.slice(1))).join(" ");
 
 /** What was found, in a few short lines, from the brief code made. Names and counts only: the owner sees what was understood. */
-export function foundText(b: CompanyBriefT, pages: number): string {
+export function foundText(b: CompanyBriefT, pages: number, linksSeen: NonNullable<CompanySnap["linksSeen"]> = []): string {
   const c = b.content;
   const lines = [`I read ${pages} page${pages === 1 ? "" : "s"} of ${host(b.site.source_url)}. Here is what I found:`, `- ${c.name}`];
   if (c.proof.results.length) lines.push(`- Your results: ${list(c.proof.results.slice(0, 4))}`);
@@ -82,7 +83,14 @@ export function foundText(b: CompanyBriefT, pages: number): string {
   }
   const reach = [c.contact.email ? "your email" : "", c.contact.phone ? "your phone number" : "", c.contact.hours.length ? "your opening hours" : "", c.careers.text.length ? "a note for people who want to join you" : ""].filter(Boolean);
   if (reach.length) lines.push(`- ${list(reach).replace(/^./, (x) => x.toUpperCase())}`);
-  if (b.not_found.length) lines.push("", `Not on your site, so I'll leave it out (you can add it later): ${list(b.not_found)}.`);
+  const count = (reason: RegExp) => new Set(linksSeen.filter((link) => !link.read && reason.test(link.why ?? "")).map((link) => link.href.split("#")[0].replace(/\/$/, ""))).size;
+  const limited = count(/page limit/);
+  const unread = count(/could not|no readable text|too long|text limit/);
+  const partial = new Set(linksSeen.filter((link) => link.read && /only part/.test(link.why ?? "")).map((link) => link.href.split("#")[0].replace(/\/$/, ""))).size;
+  if (limited) lines.push("", `I left out ${limited} more page${limited === 1 ? "" : "s"} because I can read up to ${MAX_PAGES} pages at a time.`);
+  if (unread) lines.push("", `I couldn't read ${unread} other page${unread === 1 ? "" : "s"}, so some details may be missing.`);
+  if (partial) lines.push("", `I could only read part of ${partial} page${partial === 1 ? "" : "s"} because there was too much text.`);
+  if (b.not_found.length) lines.push("", `I didn't find these in the pages I read, so I'll leave them out for now: ${list(b.not_found)}.`);
   return lines.join("\n");
 }
 
@@ -547,7 +555,7 @@ export function makeCompanyInterviewer(read: ReadCompanyWebsite, ask?: { complet
           const color = colorIn(text);
           const c = preview.brief.content;
           s = { ...s, company: { url: link, snap: r.snap as unknown as Record<string, unknown>, facts: { ...r.facts, siteName: c.name }, reads: reads + 1, linkMessage: text, step: "about", answers: color ? { brand_color: color } : {} } };
-          bot(`${foundText(preview.brief, r.snap.pages.length)}\n\n${question("about", { name: c.name, kind: r.facts.kind, email: c.contact.email, phone: c.contact.phone })}`);
+          bot(`${foundText(preview.brief, r.snap.pages.length, r.snap.linksSeen)}\n\n${question("about", { name: c.name, kind: r.facts.kind, email: c.contact.email, phone: c.contact.phone })}`);
           return { state: { ...s, phase: "intake" }, usage: { model: "company-reader", inputTokens: r.inputTokens, outputTokens: r.outputTokens, costUsd: r.costUsd } };
         } catch (e) {
           s = { ...s, company: { url: link, snap: prev.company?.snap, facts: prev.company?.facts, reads: reads + 1, linkMessage: prev.company?.linkMessage, step: prev.company?.step, answers: prev.company?.answers } };

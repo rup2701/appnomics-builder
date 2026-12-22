@@ -317,7 +317,7 @@ await test("company flow: a link is read, the owner sees what was found, and the
   const r = await ai.turn(start(), "our site is larkfield.example");
   assert.match(last(r.state), /Reading programmes and Teacher workshops/);
   assert.match(last(r.state), /Mira Holt and Tom Reyes/);
-  assert.match(last(r.state), /Not on your site.*street address/s);
+  assert.match(last(r.state), /didn't find these in the pages I read.*street address/s);
   assert.match(last(r.state), /what does Larkfield Learning do, in a sentence\? From your site it looks like: reading programmes/);
   assert.doesNotMatch(last(r.state), /Is this your company's website/);
   assert.ok(!r.state.site?.brief, "nothing is saved before the questions");
@@ -476,6 +476,16 @@ await test("stats in the hero are results with numbers, word for word; services 
   assert.match(t, /Your results: 20\+ Products Shipped/);
   assert.match(t, /Your services, as written under "Our Services"/);
   assert.match(t, /MVP Packages: Packages designed for doers \(2 cards\)/);
+  const incomplete = foundText(brief, 2, [
+    { href: "https://studio.example/a", text: "A", read: false, why: "page limit (7 pages a read)" },
+    { href: "https://studio.example/a#section", text: "A", read: false, why: "page limit (7 pages a read)" },
+    { href: "https://studio.example/b", text: "B", read: false, why: "no readable text" },
+    { href: "https://studio.example/", text: "Home", read: true, why: "only part of the page fit in the text limit" },
+  ]);
+  assert.match(incomplete, /left out 1 more page.*up to 7 pages/);
+  assert.match(incomplete, /couldn't read 1 other page/);
+  assert.match(incomplete, /could only read part of 1 page/);
+  assert.match(incomplete, /didn't find these in the pages I read/);
 });
 
 await test("no preference about the look: Scout proposes one with a reason, and the owner can name a part to change at the review", async () => {

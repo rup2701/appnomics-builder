@@ -74,6 +74,7 @@ The Builder copies each pack's interview and example brief into `src/lib/builder
 | Brief, plan card, website reader, imports, menu spreadsheet | `src/lib/builder` |
 | Database schema and migrations | `src/db/schema.ts`, `drizzle/` |
 | Worker | `worker/` (`index.ts`, `site-build.ts`, `site-change.ts`) |
+| Isolated JavaScript website renderer | `renderer/` (optional; local and Fly setup in the Builder README) |
 | The agent, tools, checks, deploy | `appnomics-runner/src` |
 | Pack specs, reference components, restaurant owner area | `appnomics-runner/vertical-packs` |
 | Ideas not being built | `appnomics-runner/PARKING_LOT.md` |

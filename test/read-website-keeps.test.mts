@@ -12,11 +12,13 @@ const snap = {
       shapes: [{ heading: "FAQs.", shape: { kind: "accordion" as const, count: 2 } }] },
   ],
   emails: ["hello@cg.example"], phones: [], socials: [], images: [], brand: null, contactForm: form,
+  linksSeen: [{ href: "https://cg.example/more", text: "More", read: false, why: "page limit (7 pages a read)" }],
 };
 const kept = companySnap(snap as never);
 assert.deepEqual(kept.pages[1].shapes, snap.pages[1].shapes, "the shapes are kept");
 assert.equal("shapes" in kept.pages[0], false, "a page with no shapes gets no empty list");
 assert.deepEqual(kept.contactForm, form, "the contact form is kept");
+assert.deepEqual(kept.linksSeen, snap.linksSeen, "skipped pages are kept for Scout to explain");
 assert.equal("contactForm" in companySnap({ ...snap, contactForm: null } as never), false);
 
 const { brief } = importToCompanyBrief(JSON.parse(JSON.stringify(kept)), { privateTest: true, by: "test" }, { vertical: "app studio" });

@@ -3,6 +3,7 @@ import { ImportError, safeFetchHtml, type FetchDeps } from "./safe-fetch";
 import { siteBrand, type SiteBrand } from "./site-brand";
 import { readShapes, type PageShape } from "./site-shapes";
 import { readContactForm, type SiteForm } from "./site-form";
+import { renderSite } from "./render-site";
 
 /**
  * Turns pages of an existing website into plain facts. Nothing here calls a model.
@@ -80,7 +81,8 @@ const SUBPAGE = /menu|about|story|contact|hours|location|visit|find-us|services|
 const ACTION = /order|reserv|book|menu|catering|call us|get directions|appointment|buy|purchase|commission|enquir|inquir|subscribe/i;
 const BUSINESS_TYPES = /(LocalBusiness|Restaurant|CafeOrCoffeeShop|Bakery|BarOrPub|FoodEstablishment|Store|HealthAndBeautyBusiness|Organization|ProfessionalService)/;
 
-type Page = { signup: boolean; form: SiteForm | null; page: PageText; actions: SiteAction[]; links: { href: string; text: string }[]; phones: string[]; emails: string[]; socials: { network: string; url: string }[]; structured: unknown[]; images: SiteImage[]; description: string };
+type SiteLink = { href: string; text: string; offering?: boolean; navigation?: boolean };
+type Page = { signup: boolean; form: SiteForm | null; page: PageText; actions: SiteAction[]; links: SiteLink[]; phones: string[]; emails: string[]; socials: { network: string; url: string }[]; structured: unknown[]; images: SiteImage[]; description: string };
 
 const abs = (href: string | undefined, base: string): string | null => {
   if (!href) return null;
@@ -143,7 +145,7 @@ export function extractPage(html: string, pageUrl: string): Page {
   const phones = new Set<string>();
   const emails = new Set<string>();
   const socials: { network: string; url: string }[] = [];
-  const links: { href: string; text: string }[] = [];
+  const links: SiteLink[] = [];
   $("a[href]").each((_, el) => {
     const href = ($(el).attr("href") ?? "").trim();
     const label = $(el).text().replace(/\s+/g, " ").trim().slice(0, 80);
@@ -154,7 +156,15 @@ export function extractPage(html: string, pageUrl: string): Page {
     const host = new URL(full).hostname.toLowerCase();
     const net = SOCIAL.find(([, re]) => re.test(host));
     if (net && !socials.some((s) => s.url === full)) socials.push({ network: net[0], url: full });
-    links.push({ href: full, text: label });
+    let offering = false;
+    const navigation = $(el).closest("nav,[role='navigation']").length > 0;
+    if (navigation) {
+      $(el).parentsUntil("nav,[role='navigation']").each((_, parent) => {
+        const heading = $(parent).children("a,button").first();
+        if (heading[0] !== el && /^(?:our\s+)?(?:products?|services?|solutions)$/i.test(heading.text().trim())) offering = true;
+      });
+    }
+    links.push({ href: full, text: label, ...(offering ? { offering: true } : {}), ...(navigation ? { navigation: true } : {}) });
   });
 
   const images: SiteImage[] = [];
@@ -258,7 +268,7 @@ export function splitSections(page: PageText): Omit<Section, "id">[] {
 }
 
 /** Which same-site pages are worth reading: menu or works (and prints), then contact and hours, then the story. */
-export function pickSubpages(links: { href: string; text: string }[], rootUrl: string, limit = MAX_PAGES - 1): string[] {
+export function pickSubpages(links: SiteLink[], rootUrl: string, limit = MAX_PAGES - 1): string[] {
   return planSubpages(links, rootUrl, limit).chosen;
 }
 
@@ -267,7 +277,7 @@ export type SkipReason = string;
 const key = (href: string) => href.split("#")[0].replace(/\/$/, "");
 
 /** The pages to read, in order, and why each other same-site link was left out. */
-export function planSubpages(links: { href: string; text: string }[], rootUrl: string, limit = MAX_PAGES - 1): { chosen: string[]; skipped: Map<string, SkipReason> } {
+export function planSubpages(links: SiteLink[], rootUrl: string, limit = MAX_PAGES - 1): { chosen: string[]; skipped: Map<string, SkipReason> } {
   const root = new URL(rootUrl);
   const out: string[] = [];
   const skipped = new Map<string, SkipReason>();
@@ -285,7 +295,8 @@ export function planSubpages(links: { href: string; text: string }[], rootUrl: s
     if (/\.(pdf|jpe?g|png|webp|gif|zip)$/i.test(u.pathname)) { skipped.set(key(k), "a file, not a page"); continue; }
     // Squarespace names a menu folder "Folder: Prints". The folder opens its first page, and every page in it is linked on its own.
     if (/^folder:/i.test(l.text.trim())) { skipped.set(key(k), "a menu folder: it opens its first page, and its pages are linked on their own"); continue; }
-    if (SUBPAGE.test(u.pathname) || SUBPAGE.test(l.text)) out.push(k);
+    const utility = /(?:^|[\s/_-])(privacy|terms|cookies?|login|log-in|logout|log-out|sign-in|sign-out|account|cart|checkout|unsubscribe|delete|remove|cancel|sitemap|blog|news)(?:$|[\s/_-])/i.test(`${u.pathname} ${l.text}`);
+    if (SUBPAGE.test(u.pathname) || SUBPAGE.test(l.text) || (!utility && (l.offering || (l.navigation && !u.search)))) { out.push(k); skipped.delete(key(k)); }
     else skipped.set(key(k), "not a page name the reader looks for");
   }
   // A page of one item (/work/low-tide) is skipped when the list it belongs to (/work) is read: the list already shows every item.
@@ -297,7 +308,7 @@ export function planSubpages(links: { href: string; text: string }[], rootUrl: s
   // The menu or the works first (prints too: a site that sells prints lists them on their own page), then contact and hours, then the story, then the rest.
   const rank = (k: string) => {
     const t = `${new URL(k).pathname} ${links.find((l) => l.href.split("#")[0] === k)?.text ?? ""}`;
-    return /menu|shop|store|paintings?|originals?|prints?|collections?|portfolio|artworks?|work|projects?/i.test(t) ? 0 : /hours|location|contact|visit|find-us|commission/i.test(t) ? 1 : /about|story/i.test(t) ? 2 : /catering|services|event|experience|pricing|packages?|areas?|exhibition|faq|shipping|returns|delivery/i.test(t) ? 3 : 4;
+    return /menu|shop|store|paintings?|originals?|prints?|collections?|portfolio|artworks?|work|projects?/i.test(t) ? 0 : /hours|location|contact|visit|find-us|commission/i.test(t) ? 1 : /about|story/i.test(t) ? 2 : /catering|services|event|experience|pricing|packages?|areas?|exhibition|faq|shipping|returns|delivery|what[\s-]+we[\s-]+do/i.test(t) || links.some((l) => key(l.href) === key(k) && l.offering) ? 3 : 4;
   };
   const ranked = out.map((k, i) => ({ k, i })).sort((a, b) => rank(a.k) - rank(b.k) || a.i - b.i).map((x) => x.k);
   for (const k of ranked.slice(limit)) skipped.set(key(k), `page limit (${MAX_PAGES} pages a read)`);
@@ -305,37 +316,65 @@ export function planSubpages(links: { href: string; text: string }[], rootUrl: s
 }
 
 /** Reads the home page and a few useful pages of the same site. A failing sub-page is skipped; a failing home page is an error. */
-export async function crawlSite(raw: string, deps: FetchDeps = {}): Promise<SiteSnapshot> {
-  const home = await safeFetchHtml(raw, deps);
+type CrawlDeps = FetchDeps & { renderPage?: (url: string, signal?: AbortSignal) => Promise<{ url: string; html: string } | null> };
+
+export async function crawlSite(raw: string, deps: CrawlDeps = {}): Promise<SiteSnapshot> {
+  const timeout = AbortSignal.timeout(60_000);
+  const scoped = { ...deps, signal: deps.signal ? AbortSignal.any([deps.signal, timeout]) : timeout };
+  return crawlFromHome(await safeFetchHtml(raw, scoped), scoped, true);
+}
+
+async function crawlFromHome(home: { url: string; html: string }, deps: CrawlDeps, canRender: boolean): Promise<SiteSnapshot> {
   const first = extractPage(home.html, home.url);
+  let homeRenderError: unknown;
+  if (canRender && !first.page.text.trim()) {
+    try {
+      const rendered = await (deps.renderPage ?? renderSite)(home.url, deps.signal);
+      if (rendered) return crawlFromHome(rendered, deps, false);
+    } catch (error) {
+      homeRenderError = error;
+    }
+  }
   // The brand comes from the home page's styles, read alongside the pages; it never stops the read.
   const brandRead = siteBrand(home.html, home.url, deps);
   const pages = [first];
   // Two spare addresses, so a page that is a copy of one already read (Squarespace often links /about and /about-1) does not use up a page.
   const { chosen, skipped } = planSubpages(first.links, home.url, MAX_PAGES + 1);
-  const readVia = new Set<string>();
+  if (!first.page.text.trim()) skipped.set(key(home.url), homeRenderError ? "could not be opened or read" : "no readable text");
+  const readVia = new Map<string, string>();
   for (const next of chosen) {
     if (pages.length >= MAX_PAGES) { skipped.set(key(next), `page limit (${MAX_PAGES} pages a read)`); continue; }
+    if (deps.signal?.aborted) { skipped.set(key(next), "the read took too long"); continue; }
     try {
       const r = await safeFetchHtml(next, deps);
-      const page = extractPage(r.html, r.url);
+      let page = extractPage(r.html, r.url);
+      if (!page.page.text.trim()) {
+        const rendered = await (deps.renderPage ?? renderSite)(r.url, deps.signal);
+        if (rendered) page = extractPage(rendered.html, rendered.url);
+      }
+      if (!page.page.text.trim()) { skipped.set(key(next), "no readable text"); continue; }
       const same = pages.find((p) => p.page.url === page.page.url || (page.page.text.trim() && p.page.text === page.page.text));
       if (same) { skipped.set(key(next), `the same page as ${new URL(same.page.url).pathname}, which is read`); continue; }
       pages.push(page);
-      readVia.add(key(next));
+      readVia.set(key(next), key(page.page.url));
     } catch {
-      skipped.set(key(next), "could not be opened");
+      skipped.set(key(next), deps.signal?.aborted ? "the read took too long" : "could not be opened or read");
     }
   }
   let room = MAX_TEXT_CHARS;
   const kept: PageText[] = [];
+  const truncated = new Set<string>();
   for (const p of pages) {
-    if (room <= 0) break;
+    if (room <= 0) { skipped.set(key(p.page.url), "the text limit was reached"); continue; }
     const text = p.page.text.slice(0, room);
     room -= text.length;
+    if (text.length < p.page.text.length) truncated.add(key(p.page.url));
     if (text.trim()) kept.push({ ...p.page, text, images: p.images });
   }
-  if (!kept.length) throw new ImportError("I could not find readable text on that website. It may be built in a way I cannot read yet.");
+  if (!kept.length) {
+    if (homeRenderError) throw homeRenderError;
+    throw new ImportError("I could not find readable text on that website. It may be built in a way I cannot read yet.");
+  }
   const uniq = <T,>(xs: T[], key: (x: T) => string) => xs.filter((x, i) => xs.findIndex((y) => key(y) === key(x)) === i);
   const brand = await brandRead;
   return {
@@ -353,10 +392,11 @@ export async function crawlSite(raw: string, deps: FetchDeps = {}): Promise<Site
     images: uniq(pages.flatMap((p) => p.images), (x) => x.src).slice(0, MAX_SITE_PICTURES),
     signup: pages.some((p) => p.signup),
     contactForm: pages.map((p) => p.form).filter((f): f is SiteForm => !!f).sort((a, b) => Number(!/contact|get-in-touch|enquir|inquir/i.test(a.page)) - Number(!/contact|get-in-touch|enquir|inquir/i.test(b.page)))[0] ?? null,
-    linksSeen: uniq(first.links, (x) => x.href).slice(0, 60).map((l) => {
-      const read = readVia.has(key(l.href)) || pages.some((p) => key(p.page.url) === key(l.href));
-      const why = read ? undefined : skipped.get(key(l.href));
-      return why ? { ...l, read, why } : { ...l, read };
+    linksSeen: uniq([...(truncated.has(key(home.url)) || !first.page.text.trim() ? [{ href: home.url, text: "Home" }] : []), ...first.links], (x) => x.href).slice(0, 60).map(({ href, text }) => {
+      const pageKey = readVia.get(key(href)) ?? key(href);
+      const read = kept.some((p) => key(p.url) === pageKey);
+      const why = read ? (truncated.has(pageKey) ? "only part of the page fit in the text limit" : undefined) : skipped.get(key(href)) ?? skipped.get(pageKey);
+      return why ? { href, text, read, why } : { href, text, read };
     }),
   };
 }
