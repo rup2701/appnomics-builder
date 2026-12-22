@@ -13,7 +13,7 @@ import { mapSnapshot } from "@/lib/builder/site-import";
 
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
-export const maxDuration = 60;
+export const maxDuration = 120;
 
 /** Tries per project per hour. Set SITE_IMPORT_LIMIT_PER_HOUR to change it; the people who run the builder are not limited. */
 const PER_HOUR = Number(process.env.SITE_IMPORT_LIMIT_PER_HOUR) > 0 ? Number(process.env.SITE_IMPORT_LIMIT_PER_HOUR) : 5;

@@ -1,6 +1,6 @@
 import { COMPANY_INTERVIEW_MD } from "@/lib/builder/site-pack.generated";
 import { importToCompanyBrief } from "@/lib/builder/import-to-company-brief";
-import type { ReadCompanyWebsite } from "@/lib/builder/read-website";
+import type { CompanySnap, ReadCompanyWebsite } from "@/lib/builder/read-website";
 import { describeBrand } from "@/lib/builder/site-brand";
 import { pushMsg, type TurnResult } from "@/lib/workspace/state";
 import type { CompanyAnswers, WorkspaceState } from "@/lib/workspace/types";
@@ -222,9 +222,9 @@ const reviewWasLast = (s: WorkspaceState) => {
 /** What was found, as the owner saw it after the read (the same list the code interview shows). */
 function foundFor(company: NonNullable<WorkspaceState["company"]>): string {
   const { siteName: _n, ...facts } = (company.facts ?? {}) as Record<string, unknown> & { kind?: string };
-  const snap = company.snap as never as { pages: unknown[] };
+  const snap = company.snap as never as { pages: unknown[]; linksSeen?: CompanySnap["linksSeen"] };
   const preview = importToCompanyBrief(snap as never, { privateTest: true, by: "preview" }, { vertical: facts.kind || "small company" }, facts as never);
-  return foundText(preview.brief, snap.pages.length);
+  return foundText(preview.brief, snap.pages.length, snap.linksSeen);
 }
 
 export function makeCompanyChat(read: ReadCompanyWebsite, chat: Chat, model: string): Interviewer {

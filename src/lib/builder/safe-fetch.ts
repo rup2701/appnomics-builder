@@ -44,7 +44,7 @@ export type Resolver = (host: string) => Promise<string[]>;
 const defaultResolver: Resolver = async (host) => (await lookup(host, { all: true })).map((a) => a.address);
 
 /** Parses what the owner typed and refuses anything that is not an ordinary public web address. */
-export async function assertPublicUrl(raw: string, resolve: Resolver = defaultResolver): Promise<URL> {
+export async function assertPublicUrl(raw: string, resolve: Resolver = defaultResolver, signal?: AbortSignal): Promise<URL> {
   const text = raw.trim();
   if (!text || text.length > 500) throw new ImportError("Please paste the address of your website.");
   let u: URL;
@@ -61,7 +61,14 @@ export async function assertPublicUrl(raw: string, resolve: Resolver = defaultRe
   if (!host.includes(".") || host.endsWith(".local") || host.endsWith(".internal") || host === "localhost") throw new ImportError("That address is not a public website.");
   let ips: string[];
   try {
-    ips = await resolve(host);
+    signal?.throwIfAborted();
+    const pending = resolve(host);
+    ips = signal ? await new Promise<string[]>((accept, reject) => {
+      const abort = () => reject(signal.reason);
+      signal.addEventListener("abort", abort, { once: true });
+      pending.then(accept, reject).finally(() => signal.removeEventListener("abort", abort));
+      if (signal.aborted) abort();
+    }) : await pending;
   } catch {
     throw new ImportError("I could not find that website. Check the address.");
   }
@@ -70,7 +77,10 @@ export async function assertPublicUrl(raw: string, resolve: Resolver = defaultRe
   return u;
 }
 
-export type FetchDeps = { fetchImpl?: typeof fetch; resolve?: Resolver };
+export type FetchDeps = { fetchImpl?: typeof fetch; resolve?: Resolver; signal?: AbortSignal };
+
+const fetchSignal = (signal?: AbortSignal) =>
+  signal ? AbortSignal.any([signal, AbortSignal.timeout(TIMEOUT_MS)]) : AbortSignal.timeout(TIMEOUT_MS);
 
 /** Reads at most maxBytes of the body, then stops. */
 async function readCapped(res: Response, maxBytes: number): Promise<string> {
@@ -101,17 +111,17 @@ export const MAX_CSS_BYTES = 500_000;
  */
 export async function safeFetchCss(raw: string, deps: FetchDeps = {}): Promise<string> {
   const doFetch = deps.fetchImpl ?? fetch;
-  let current = await assertPublicUrl(raw, deps.resolve);
+  let current = await assertPublicUrl(raw, deps.resolve, deps.signal);
   for (let hop = 0; hop <= MAX_REDIRECTS; hop++) {
     const res = await doFetch(current.toString(), {
       redirect: "manual",
-      signal: AbortSignal.timeout(TIMEOUT_MS),
+      signal: fetchSignal(deps.signal),
       headers: { "user-agent": "Mozilla/5.0 (compatible; AppnomicsImport/1.0; +https://appnomics.dev)", accept: "text/css" },
     });
     if (res.status >= 300 && res.status < 400) {
       const loc = res.headers.get("location");
       if (!loc || hop === MAX_REDIRECTS) throw new ImportError("A stylesheet redirects too many times.");
-      current = await assertPublicUrl(new URL(loc, current).toString(), deps.resolve);
+      current = await assertPublicUrl(new URL(loc, current).toString(), deps.resolve, deps.signal);
       continue;
     }
     if (!res.ok || !/text\/css/i.test(res.headers.get("content-type") ?? "")) throw new ImportError("Not a stylesheet.");
@@ -123,13 +133,13 @@ export async function safeFetchCss(raw: string, deps: FetchDeps = {}): Promise<s
 /** Fetches one HTML page safely. Returns the final address and the page source. */
 export async function safeFetchHtml(raw: string, deps: FetchDeps = {}): Promise<{ url: string; html: string }> {
   const doFetch = deps.fetchImpl ?? fetch;
-  let current = await assertPublicUrl(raw, deps.resolve);
+  let current = await assertPublicUrl(raw, deps.resolve, deps.signal);
   for (let hop = 0; hop <= MAX_REDIRECTS; hop++) {
     let res: Response;
     try {
       res = await doFetch(current.toString(), {
         redirect: "manual",
-        signal: AbortSignal.timeout(TIMEOUT_MS),
+        signal: fetchSignal(deps.signal),
         headers: { "user-agent": "Mozilla/5.0 (compatible; AppnomicsImport/1.0; +https://appnomics.dev)", accept: "text/html,application/xhtml+xml" },
       });
     } catch {
@@ -138,7 +148,7 @@ export async function safeFetchHtml(raw: string, deps: FetchDeps = {}): Promise<
     if (res.status >= 300 && res.status < 400) {
       const loc = res.headers.get("location");
       if (!loc || hop === MAX_REDIRECTS) throw new ImportError("That website redirects too many times.");
-      current = await assertPublicUrl(new URL(loc, current).toString(), deps.resolve);
+      current = await assertPublicUrl(new URL(loc, current).toString(), deps.resolve, deps.signal);
       continue;
     }
     if (!res.ok) throw new ImportError(`That website answered with an error (${res.status}).`);

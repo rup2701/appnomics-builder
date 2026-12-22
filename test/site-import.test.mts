@@ -22,6 +22,16 @@ await test("a name that resolves to a private address is refused", async () => {
   await assert.rejects(assertPublicUrl("evil.example.com", async () => ["10.0.0.1"]), /not a public website/);
   await assert.rejects(assertPublicUrl("evil.example.com", async () => ["93.184.216.34", "169.254.169.254"]), /not a public website/);
 });
+await test("an expired crawl does not wait for DNS", async () => {
+  const controller = new AbortController();
+  controller.abort();
+  let called = false;
+  await assert.rejects(safeFetchHtml("a.example.com", {
+    signal: controller.signal,
+    resolve: async () => { called = true; return ["93.184.216.34"]; },
+  }), ImportError);
+  assert.equal(called, false);
+});
 await test("a bare name gets https and the hash is dropped", async () => {
   const u = await assertPublicUrl("lunacafe.com/menu#top", pub);
   assert.equal(u.toString(), "https://lunacafe.com/menu");
@@ -110,6 +120,15 @@ await test("only useful same-site pages are chosen", () => {
   const p = extractPage(HOME, "https://lunacafe.com/");
   assert.deepEqual(pickSubpages(p.links, "https://lunacafe.com/"), ["https://lunacafe.com/menu", "https://lunacafe.com/contact", "https://lunacafe.com/about-us"]);
 });
+await test("product and service navigation includes named offering pages but not unrelated links", () => {
+  const p = extractPage(html(`<nav>
+    <div><a href="/#products">Products</a><div><a href="/alpha">Alpha</a><a href="/beta">Beta</a></div></div>
+    <div><a href="/#services">Services</a><div><a href="/gamma">Gamma</a><a href="/logout">Sign out</a></div></div>
+    <a href="/approach">Our approach</a><a href="/search?q=products">Search</a><a href="/privacy-policy">Privacy Policy</a><a href="/blog">Blog</a>
+  </nav><p>Our company</p>`), "https://a.example.com/");
+  const paths = pickSubpages(p.links, "https://a.example.com/").map((u) => new URL(u).pathname);
+  assert.deepEqual(paths, ["/alpha", "/beta", "/gamma", "/approach"]);
+});
 await test("crawl reads the home page and sub-pages, and survives a failing sub-page", async () => {
   const fetchImpl = (async (u: string) => {
     if (u.endsWith("/contact")) throw new Error("down");
@@ -121,6 +140,84 @@ await test("crawl reads the home page and sub-pages, and survives a failing sub-
   assert.equal(s.pages.length, 3);
   assert.ok(s.pages.some((p) => /Flat white 5/.test(p.text)));
   assert.equal(s.phones.length, 1);
+});
+await test("an empty JavaScript shell is rendered once and its rendered links are crawled", async () => {
+  let renders = 0;
+  const fetchImpl = (async (u: string) => u.endsWith("/about")
+    ? page(html("<p>Our story is here.</p>"))
+    : page(html('<div id="root"></div><script src="/app.js"></script>'))) as unknown as typeof fetch;
+  const s = await crawlSite("lunacafe.com", {
+    fetchImpl, resolve: pub,
+    renderPage: async (url) => {
+      renders++;
+      return { url, html: html('<h1>Rendered cafe</h1><p>Welcome in.</p><a href="/about">About</a>') };
+    },
+  });
+  assert.equal(renders, 1);
+  assert.match(s.pages[0].text, /Rendered cafe/);
+  assert.ok(s.pages.some((p) => p.text.includes("Our story is here.")));
+});
+await test("existing readable pages do not invoke the renderer", async () => {
+  const fetchImpl = (async () => page(html("<p>A readable page.</p>"))) as unknown as typeof fetch;
+  const s = await crawlSite("lunacafe.com", {
+    fetchImpl, resolve: pub,
+    renderPage: async () => { throw new Error("Renderer should not run"); },
+  });
+  assert.match(s.pages[0].text, /readable page/);
+});
+await test("an empty rendered page fails without retrying", async () => {
+  let renders = 0;
+  const fetchImpl = (async () => page(html('<div id="root"></div>'))) as unknown as typeof fetch;
+  await assert.rejects(crawlSite("lunacafe.com", {
+    fetchImpl, resolve: pub,
+    renderPage: async (url) => { renders++; return { url, html: html('<div id="root"></div>') }; },
+  }), /could not find readable text/);
+  assert.equal(renders, 1);
+});
+await test("a failed home render is reported when a static subpage can still be read", async () => {
+  const home = html('<nav><a href="/about">About</a></nav><div id="root"></div>');
+  const fetchImpl = (async (u: string) => page(new URL(u).pathname === "/" ? home : html("<p>Our story.</p>"))) as unknown as typeof fetch;
+  const s = await crawlSite("lunacafe.com", {
+    fetchImpl, resolve: pub,
+    renderPage: async () => { throw new Error("renderer failed"); },
+  });
+  assert.equal(s.pages.length, 1);
+  assert.equal(new URL(s.pages[0].url).pathname, "/about");
+  assert.match(s.linksSeen.find((l) => new URL(l.href).pathname === "/")?.why ?? "", /could not/);
+});
+await test("JavaScript-only subpages are rendered and failed pages do not consume the limit", async () => {
+  const home = html(`<nav><div><a href="/#products">Products</a><div>
+    <a href="/alpha">Alpha</a><a href="/broken">Broken</a><a href="/empty">Empty</a><a href="/beta">Beta</a>
+  </div></div></nav><h1>Home</h1><p>Our products.</p>`);
+  const shell = html('<div id="root"></div><script src="/app.js"></script>');
+  const fetchImpl = (async (u: string) => page(new URL(u).pathname === "/" ? home : shell)) as unknown as typeof fetch;
+  const s = await crawlSite("lunacafe.com", {
+    fetchImpl, resolve: pub,
+    renderPage: async (url) => {
+      const path = new URL(url).pathname;
+      if (path === "/broken") throw new Error("renderer failed");
+      if (path === "/empty") return null;
+      return { url, html: html(`<h1>${path.slice(1)}</h1><p>Details for ${path}.</p>`) };
+    },
+  });
+  assert.deepEqual(s.pages.map((p) => new URL(p.url).pathname), ["/", "/alpha", "/beta"]);
+  const link = (path: string) => s.linksSeen.find((l) => new URL(l.href).pathname === path)!;
+  assert.equal(link("/alpha").read, true);
+  assert.equal(link("/beta").read, true);
+  assert.match(link("/broken").why ?? "", /could not/);
+  assert.match(link("/empty").why ?? "", /no readable text/);
+  assert.equal(link("/empty").read, false);
+});
+await test("the text limit reports partially read and omitted pages honestly", async () => {
+  const paragraphs = Array.from({ length: 20 }, (_, i) => `<p>${i} ${"long text ".repeat(250)}</p>`).join("");
+  const home = html(`<a href="/about">About</a>${paragraphs}`);
+  const fetchImpl = (async (u: string) => page(new URL(u).pathname === "/" ? home : html("<p>About our company.</p>"))) as unknown as typeof fetch;
+  const s = await crawlSite("lunacafe.com", { fetchImpl, resolve: pub });
+  assert.equal(s.pages.length, 1);
+  assert.match(s.linksSeen.find((l) => new URL(l.href).pathname === "/")?.why ?? "", /only part/);
+  const about = s.linksSeen.find((l) => new URL(l.href).pathname === "/about")!;
+  assert.equal(about.read, false);
+  assert.match(about.why ?? "", /text limit/);
 });
 await test("a home page that fails is a plain error", async () => {
   await assert.rejects(crawlSite("lunacafe.com", { fetchImpl: (async () => { throw new Error("x"); }) as unknown as typeof fetch, resolve: pub }), /could not open/);

@@ -36,6 +36,24 @@ You need Node 22+. Real builds also need the runner next to this folder (`../app
 
 Before saying a change is done: `npm run typecheck` and `npm test`.
 
+## Reading JavaScript websites
+
+The website reader first tries each page's HTML, then uses the separate renderer in `renderer/` if that page has no readable text. It reads up to seven pages, including product, service and other content pages linked from navigation, with a 60-second crawl limit. Scout says when pages were skipped. Chromium runs as a separate user in new network and process namespaces; the renderer fetches only public, same-origin GET requests and limits their size and time. Sites that need third-party scripts or APIs may still not work. The renderer is not used unless both `SITE_RENDER_URL` and `SITE_RENDER_SECRET` are set.
+
+To try it locally, with Docker running, use one terminal:
+
+```sh
+docker build -t appnomics-renderer-local renderer
+export SITE_RENDER_SECRET="$(openssl rand -base64 32)"
+docker run --rm -d --name appnomics-renderer -p 127.0.0.1:8087:8080 -e SITE_RENDER_SECRET appnomics-renderer-local
+export SITE_RENDER_URL=http://127.0.0.1:8087/render
+npm run dev
+```
+
+Keep the terminal open while testing. When finished, stop the app and run `docker stop appnomics-renderer`. Do not put the secret in a file or share it in chat.
+
+For Fly, create a **separate** app in the `appnomics` organization using `fly launch --no-deploy --org appnomics` from `renderer/`. Set the same `SITE_RENDER_SECRET` in the Fly and Vercel secret settings, and set Vercel's `SITE_RENDER_URL` to the new app's HTTPS address ending in `/render`. Deploy the renderer from `renderer/`, then run `fly ssh console -C 'npm test'` for that app. The isolation test must pass on Fly before enabling the Builder settings; if namespaces are unavailable, do not use that deployment. Deploy the Builder code after configuring and checking the renderer. The Fly deployment and its cost have not been verified by the local test.
+
 ## Layout
     src/app/          pages and API routes (App Router)
     src/lib/agents/   Scout interviewers, change planner
