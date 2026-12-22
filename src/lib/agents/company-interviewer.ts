@@ -4,13 +4,14 @@ import { MAX_PAGES } from "@/lib/builder/site-extract";
 import { answerAside, fallbackAside, isAside } from "./scout-asides";
 import type { Complete } from "./model-interviewer";
 import { validateCompanyBrief, type CompanyBriefT } from "@/lib/builder/company-brief";
-import { chooseDirection, describeDirection, directionForFont, fontsIn, iconStyleIn, linksIn, DEFAULT_DIRECTION } from "@/lib/builder/company-direction";
+import { ADMIRED_WHY, chooseDirection, describeDirection, directionForFont, fontsIn, iconStyleIn, linksIn, DEFAULT_DIRECTION } from "@/lib/builder/company-direction";
 import { describeBrand, type SiteBrand } from "@/lib/builder/site-brand";
 import { pushMsg } from "@/lib/workspace/state";
 import type { CompanyAnswers, CompanyStep, WorkspaceState } from "@/lib/workspace/types";
 import type { Interviewer, TurnContext } from "./interviewer";
 import { saidPrivateTest } from "./local-interviewer";
 import { BOOKING_LINK_QUESTION, bookingLinkIn, goalLine, GOAL_WORDS, readBookingLink, readGoal, suggestedGoal } from "./company-goal";
+import type { ReadAdmired } from "@/lib/builder/admired-look";
 
 /**
  * The company flow: the owner names their company (the Home card) and gives the address of their website. Giving the link here is
@@ -227,13 +228,15 @@ function readVisual(text: string, a: CompanyAnswers): Partial<CompanyAnswers> {
   const links = linksIn(text);
   const words = unquote(text.replace(/#[0-9a-f]{6}\b/gi, "").replace(/(https?:\/\/\S+|\b(?:[a-z0-9-]+\.)+[a-z]{2,}\S*)/gi, "").replace(/\s{2,}/g, " ").replace(/^[\s,;.]+|[\s,;.]+$/g, ""));
   const icons = iconStyleIn(text) ?? a.icons ?? undefined;
-  const chosen = chooseDirection({ visual: words || null, tone: a.tone, vertical: a.vertical });
+  const chosen = chooseDirection({ visual: words || null, admired: a.admired?.direction, tone: a.tone, vertical: a.vertical });
+  // Fonts read from admired sites come along only when they chose the direction; fonts the owner names still win (withNamedFonts).
+  const admiredFonts = chosen.why === ADMIRED_WHY && a.admired && Object.keys(a.admired.fonts).length ? { fonts: { ...a.admired.fonts } } : {};
   return {
     ...(colors[0] ? { brand_color: colors[0] } : {}),
     ...(links.length ? { inspiration: links } : {}),
     ...(words.length >= 2 ? { visual: words.slice(0, 400) } : {}),
     ...(icons ? { icons } : {}),
-    direction: chosen.direction, directionWhy: chosen.why,
+    direction: chosen.direction, directionWhy: chosen.why, ...admiredFonts,
   };
 }
 
@@ -349,10 +352,11 @@ export function parseAnswer(step: CompanyStep, raw: string, f: Facts, a: Company
       }
       // No preference, with a site that has a look: propose keeping it.
       if (f.brand && NO_PREFERENCE.test(text)) return { ok: true, set: keepSiteLook(f.brand, a), propose: true };
-      // No preference: Scout proposes a look from the tone and what the company does, and asks if it sounds good.
+      // No preference: Scout proposes a look from the sites they admire (when read), the tone and what the company does, and asks if it sounds good.
       if (NO_PREFERENCE.test(text)) {
-        const chosen = chooseDirection({ tone: a.tone, vertical: a.vertical });
-        return { ok: true, set: { direction: chosen.direction, directionWhy: chosen.why, icons: a.icons ?? "line" }, propose: true };
+        const chosen = chooseDirection({ admired: a.admired?.direction, tone: a.tone, vertical: a.vertical });
+        const fonts = chosen.why === ADMIRED_WHY && a.admired && Object.keys(a.admired.fonts).length ? { fonts: { ...a.admired.fonts } } : {};
+        return { ok: true, set: { direction: chosen.direction, directionWhy: chosen.why, icons: a.icons ?? "line", ...fonts }, propose: true };
       }
       return { ok: true, set: withNamedFonts(text, readVisual(text, a)) };
     }
@@ -516,7 +520,8 @@ export function saveCompanyBrief(s: WorkspaceState, read0: CompanyRead0, answers
 }
 
 /** ask: the model that words answers to the owner's questions mid-interview; without it, Scout says why the question is asked. */
-export function makeCompanyInterviewer(read: ReadCompanyWebsite, ask?: { complete: Complete; model: string }): Interviewer {
+/** readAdmired: reads the sites the owner admires as a silent cue for the suggested look; without it, they are only kept as names. */
+export function makeCompanyInterviewer(read: ReadCompanyWebsite, ask?: { complete: Complete; model: string }, readAdmired?: ReadAdmired): Interviewer {
   return {
     model: "company-reader",
     async turn(prev, raw, ctx) {
@@ -597,9 +602,12 @@ export function makeCompanyInterviewer(read: ReadCompanyWebsite, ask?: { complet
         }
         bot(r.aside.reply);
       }
-      const parsed = parseAnswer(step, text, facts, prior);
+      // Sites they admire, pasted with the look answer, are read before it is parsed: a silent cue, never named back to them.
+      const admiredLinks = readAdmired && (step === "visual" || step === "visualConfirm") ? linksIn(text) : [];
+      const before: CompanyAnswers = admiredLinks.length ? { ...prior, admired: (await readAdmired!(admiredLinks)) ?? undefined } : prior;
+      const parsed = parseAnswer(step, text, facts, before);
       if (!parsed.ok) { bot(parsed.again); return { state: s, usage: none }; }
-      const answers: CompanyAnswers = { ...prior, ...parsed.set };
+      const answers: CompanyAnswers = { ...before, ...parsed.set };
       // Booking a call, with no link yet: say what was understood, then ask for the link once.
       if (step === "goal" && parsed.askLink) {
         s = { ...s, company: { ...read0, step: "goalLink", answers } };

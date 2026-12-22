@@ -134,19 +134,43 @@ export function readBrand(css: string): SiteBrand {
   return { heading: pick(headingFound), body: pick(bodyFound), labels: pick(labelsFound && labelsFound !== bodyFound ? labelsFound : null), accent, accentFrom, background, dark };
 }
 
-/** The stylesheets a page links (its own site's, and Google Fonts), at most three, as absolute addresses. */
-export function stylesheetsOf(html: string, pageUrl: string): { links: string[]; inline: string } {
+/**
+ * The stylesheets a page links (its own site's, and Google Fonts), at most three, as absolute addresses. anyHost also takes
+ * stylesheets kept on another address (a CDN): used only for sites an owner admires (admired-look.ts), never for their own site.
+ */
+export function stylesheetsOf(html: string, pageUrl: string, opts: { anyHost?: boolean } = {}): { links: string[]; inline: string } {
   const $ = cheerio.load(html);
   const host = new URL(pageUrl).hostname;
   const links: string[] = [];
   $('link[rel~="stylesheet"][href]').each((_, el) => {
     try {
       const u = new URL($(el).attr("href")!, pageUrl);
-      if (u.protocol === "https:" && (u.hostname === host || u.hostname.endsWith(`.${host.replace(/^www\./, "")}`)) && !links.includes(u.toString())) links.push(u.toString());
+      if (u.protocol === "https:" && (opts.anyHost || u.hostname === host || u.hostname.endsWith(`.${host.replace(/^www\./, "")}`)) && !links.includes(u.toString())) links.push(u.toString());
     } catch { /* not an address */ }
   });
   const inline = $("style").map((_, el) => $(el).text()).get().join("\n");
   return { links: links.slice(0, 3), inline };
+}
+
+/**
+ * The font a stylesheet uses most, when no page or heading rule names one (a site that sets its font on a class). The generic
+ * family listed after it says whether it is a serif, so a custom font with an unknown name still maps to the right kind.
+ */
+export function mostUsedFont(css: string): { found: string; font: LibraryFont } | null {
+  const counts = new Map<string, { n: number; serif: boolean }>();
+  for (const m of css.matchAll(/font-family\s*:\s*([^;}]+)/gi)) {
+    const stack = m[1].replace(/!important/i, "").split(",").map((s) => s.trim().replace(/^["']|["']$/g, ""));
+    const name = stack.find((s) => s && !GENERIC.test(s) && !/^var\(/i.test(s));
+    if (!name) continue;
+    const serif = stack.some((s) => /^serif$/i.test(s)) || (SERIF.test(name) && !/sans/i.test(name));
+    const c = counts.get(name) ?? { n: 0, serif };
+    counts.set(name, { n: c.n + 1, serif: c.serif || serif });
+  }
+  const top = [...counts].sort((a, b) => b[1].n - a[1].n)[0];
+  if (!top) return null;
+  const [found, { serif }] = top;
+  const mapped = libraryFont(found);
+  return { found, font: serif && !["Fraunces", "Newsreader", "Source Serif 4"].includes(mapped) ? "Newsreader" : mapped };
 }
 
 /** Reads the brand from a home page: its inline styles and up to three of its own stylesheets. Never throws: no brand is null. */

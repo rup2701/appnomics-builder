@@ -9,6 +9,8 @@ import type { Tool } from "./model-interviewer";
 import { attemptShape, MISSED_REPLY, REPLY, replyMessage, toMessages, type Chat, type ChatMessage } from "./site-interviewer";
 import { factsFor, foundText, keptLookLine, makeCompanyInterviewer, parseAnswer, saveCompanyBrief, summary, type Facts } from "./company-interviewer";
 import { GOAL_WORDS, GOALS, pageFor, readBookingLink, suggestedGoal, type Goal, type GoalButton } from "./company-goal";
+import type { ReadAdmired } from "@/lib/builder/admired-look";
+import { linksIn } from "@/lib/builder/company-direction";
 
 /**
  * The company interview, held by the model from the pack's interview guide (vertical-packs/company/interview.md), the way the
@@ -166,10 +168,10 @@ export function checkButtons(raw: unknown, f: Facts, extra: { email?: string; bo
  * The answers the model gave at the review, checked by code with the same readers the code interview uses. Returns the answers
  * to save, or the problems to send back to the model in plain words.
  */
-export function checkReview(input: unknown, f: Facts, prior: CompanyAnswers = {}): { ok: true; answers: CompanyAnswers } | { ok: false; problems: string[] } {
+export function checkReview(input: unknown, f: Facts, prior: CompanyAnswers = {}, admired?: CompanyAnswers["admired"]): { ok: true; answers: CompanyAnswers } | { ok: false; problems: string[] } {
   const i = (input ?? {}) as Record<string, unknown>;
   const problems: string[] = [];
-  let a: CompanyAnswers = { ...(prior.brand_color ? { brand_color: prior.brand_color } : {}) };
+  let a: CompanyAnswers = { ...(prior.brand_color ? { brand_color: prior.brand_color } : {}), ...(admired ? { admired } : {}) };
   const take = (field: string, r: ReturnType<typeof parseAnswer>) => {
     if (r.ok) a = { ...a, ...r.set };
     else problems.push(`${field}: ${r.again}`);
@@ -227,8 +229,20 @@ function foundFor(company: NonNullable<WorkspaceState["company"]>): string {
   return foundText(preview.brief, snap.pages.length, snap.linksSeen);
 }
 
-export function makeCompanyChat(read: ReadCompanyWebsite, chat: Chat, model: string): Interviewer {
-  const code = makeCompanyInterviewer(read);
+/** The look words of a review, so the sites the owner admires can be read before code checks it. */
+const lookWordsOf = (input: unknown) => str(((input ?? {}) as { look?: { owner_words?: unknown } }).look?.owner_words, 400);
+
+export function makeCompanyChat(read: ReadCompanyWebsite, chat: Chat, model: string, readAdmired?: ReadAdmired): Interviewer {
+  const code = makeCompanyInterviewer(read, undefined, readAdmired);
+  // Admired sites read once per set of links, so a review shown again does not read them again.
+  const admiredCache = new Map<string, Promise<CompanyAnswers["admired"] | null>>();
+  const admiredFor = (input: unknown) => {
+    const links = readAdmired ? linksIn(lookWordsOf(input)) : [];
+    if (!links.length) return Promise.resolve(undefined);
+    const k = links.join(" ");
+    if (!admiredCache.has(k)) admiredCache.set(k, readAdmired!(links).catch(() => null));
+    return admiredCache.get(k)!.then((x) => x ?? undefined);
+  };
 
   /** One model turn: up to four calls, so a tool that needs a follow-up (a request passed on, a review with problems) gets one. */
   async function talk(s: WorkspaceState, convo: ChatMessage[], ctx: TurnContext | undefined, opts: { owner?: string; first?: boolean }): Promise<TurnResult & { ok: boolean }> {
@@ -261,7 +275,7 @@ export function makeCompanyChat(read: ReadCompanyWebsite, chat: Chat, model: str
             if (!requested.includes(missing.toLowerCase())) { requests.push({ missing, words: words || missing }); requested = [...requested, missing.toLowerCase()]; }
             results.push({ type: "tool_result", tool_use_id: t.id, content: "Passed to the team. Tell the owner plainly in your reply, then carry on." });
           } else if (t.name === SHOW_REVIEW.name) {
-            const c = checkReview(t.input, f, company.answers);
+            const c = checkReview(t.input, f, company.answers, await admiredFor(t.input));
             if (c.ok) { review = c.answers; results.push({ type: "tool_result", tool_use_id: t.id, content: "The review is shown to the owner." }); }
             else results.push({ type: "tool_result", tool_use_id: t.id, content: `Not shown. Ask the owner about these, in plain words:\n${c.problems.join("\n")}`, is_error: true });
           } else if (t.name === SAVE_BRIEF.name) {
