@@ -136,6 +136,25 @@ export const SITE_TEMPLATES: Template[] = [
     ),
   },
   {
+    // The consulting pack. Shown with its examples, but not clickable until the Builder can run its interview.
+    id: "website-consulting",
+    caption: "Consulting site",
+    text: "A website for my consulting practice, with my work, how I help and a way to book a call.",
+    soon: true,
+    demos: [
+      { label: "Sam Okafor", url: "https://sam-okafor-consults.appnomics.live" },
+      { label: "DesignWize", url: "https://www.designwize.dev" },
+    ],
+    art: (
+      <div className="flex h-full flex-col justify-center gap-3 bg-teal-50 p-5 text-teal-950 sm:p-8">
+        <span className="font-mono text-[10px]">YOUR PRACTICE</span>
+        <span className="text-lg leading-tight sm:text-2xl">Your expertise,<br />made clear.</span>
+        <span className="h-2 w-3/4 bg-teal-900/15" />
+        <span className="h-6 w-1/2 rounded bg-teal-800" />
+      </div>
+    ),
+  },
+  {
     id: "website-portfolio",
     caption: "Portfolio site",
     text: "A personal portfolio website with selected projects, an about section and a contact form",
@@ -145,19 +164,6 @@ export const SITE_TEMPLATES: Template[] = [
         <span className="font-mono text-[10px]">SELECTED WORK</span>
         <span className="text-lg leading-tight sm:text-2xl">Made with<br />purpose.</span>
         <div className="grid grid-cols-2 gap-2"><span className="h-10 bg-sky-200" /><span className="h-10 bg-rose-200" /></div>
-      </div>
-    ),
-  },
-  {
-    id: "website-resume",
-    caption: "Resume / Personal site",
-    text: "A professional resume website with my experience, skills, education and contact details",
-    soon: true,
-    art: (
-      <div className="flex h-full flex-col justify-center gap-3 bg-neutral-100 p-5 text-neutral-900 sm:p-8">
-        <span className="font-mono text-[10px]">YOUR NAME</span>
-        <span className="text-lg leading-tight sm:text-2xl">Experience<br />that matters.</span>
-        <span className="h-2 w-full bg-neutral-300" /><span className="h-2 w-3/4 bg-neutral-300" /><span className="h-2 w-1/2 bg-neutral-300" />
       </div>
     ),
   },
