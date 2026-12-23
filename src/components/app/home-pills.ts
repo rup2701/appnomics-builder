@@ -18,6 +18,7 @@ export type PillGroup = {
 const WAITLIST_LINE = "A launch page with a dashboard to read your sign-ups.";
 const SHOWCASE_LINE = "A launch page with your pricing and a button to your own payment link.";
 const COMPANY_LINE = "Add your company's name. Have a site already? We can use it for content.";
+const CONSULTING_LINE = "For one independent consultant, such as a fractional CTO or CFO.";
 
 export const PILL_GROUPS: Record<Pill, PillGroup[]> = {
   site: [
@@ -27,8 +28,8 @@ export const PILL_GROUPS: Record<Pill, PillGroup[]> = {
         { id: "website-saas" },
         { id: "website-company", line: COMPANY_LINE },
         { id: "website-restaurant" },
+        { id: "website-consulting", line: CONSULTING_LINE },
         { id: "website-portfolio" },
-        { id: "website-resume" },
       ],
     },
   ],
