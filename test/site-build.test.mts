@@ -730,5 +730,41 @@ await test("error: tokens that cannot be worked out mean no --theme, and the bui
   assert.equal(rec.state.site!.build!.stage, DONE_STAGE);
 });
 
+// ---- the service business pack ----
+const serviceBrief = (): Record<string, unknown> => ({
+  site: { name: "Nadia's Kitchen", kind: "service-business", voice: "I" },
+  blocks: [{ type: "hero", headline: "Dinner is made." }],
+  intake: [{ id: "order", kind: "request", called: { one: "order", many: "orders" } }, { id: "waitlist", kind: "waitlist", called: { one: "family waiting", many: "families waiting" } }],
+  drafted: ["The headline.", "The line under it"],
+  claims: ["Cooking for 12 years"],
+  still_to_add: ["A photo of a meal"],
+});
+
+await test("a service business build uses its own specs, gets an owner sign-in, and says what to check", async () => {
+  assert.deepEqual(packFor(serviceBrief()), { id: "service", specs: "vertical-packs/service-business/specs", label: "service business", static: false });
+  const dir = await makeRunner({});
+  const { db, rec } = fakeDb("owner@example.com", serviceBrief());
+  await runSiteBuild(db, { id: "job-1234abcd", project_id: "p1" }, { ...process.env, RUNNER_DIR: dir, ...quick });
+  await recordsSettled();
+  const args = JSON.parse(await readFile(path.join(dir, "create-args.json"), "utf8")) as string[];
+  assert.ok(args.includes("vertical-packs/service-business/specs"), args.join(" "));
+  assert.equal(rec.state.site!.build!.stage, DONE_STAGE);
+  assert.match(rec.state.site!.build!.adminUrl ?? "", /\/admin\/sign-in$/);
+  assert.equal(rec.records[0].pack, "service");
+  assert.equal(rec.jobs.length, 0, "no second owner area job");
+  const card = rec.state.msgs.find((m) => m.kind === "site_ready")!;
+  assert.ok(card.kind === "site_ready" && card.password);
+  const checks = (card as { checks: string[] }).checks;
+  assert.ok(checks.includes("I wrote these for you, so read them once: The headline; The line under it."), checks.join(" | "));
+  assert.ok(checks.some((c) => c.includes("Cooking for 12 years")));
+  assert.ok(checks.includes("Still to add: A photo of a meal"));
+  assert.ok(checks.some((c) => /marked Sample/.test(c)));
+  assert.ok(!checks.some((c) => /sign-ups/.test(c)), "no waitlist wording");
+  const said = rec.state.msgs.at(-1) as { text: string };
+  assert.match(said.text, /see your orders and families waiting/);
+  const calls = checklist({ ...serviceBrief(), intake: [] });
+  assert.ok(!calls.some((c) => /marked Sample/.test(c)), "a site without a form has no samples");
+});
+
 console.log(failed ? `${failed} failed` : "all passed");
 process.exit(failed ? 1 : 0);

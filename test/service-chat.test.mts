@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
-import { makeServiceChat, SERVICE_FALLBACK, SERVICE_SAVED } from "../src/lib/agents/service-chat";
+import { makeServiceChat, SERVICE_FALLBACK, SERVICE_SAVED, SERVICE_SAVED_BUILD } from "../src/lib/agents/service-chat";
 import type { Chat } from "../src/lib/agents/site-interviewer";
-import { checkServiceAnswers, makeServiceBrief, serviceReview } from "../src/lib/builder/service-brief";
+import { checkServiceAnswers, isServiceBrief, makeServiceBrief, serviceBuildOn, serviceReview } from "../src/lib/builder/service-brief";
 import { isDetail, isFullReview, parseReview } from "../src/lib/builder/review-card";
 import { choosePack } from "../src/lib/builder/site-brief";
 import { initialState } from "../src/lib/workspace/state";
@@ -118,6 +118,25 @@ await test("a brief is saved only after the review that was just shown", async (
   assert.equal(last(s), SERVICE_SAVED);
   assert.equal((s.site!.brief as any).site.kind, "service-business");
   assert.equal(s.phase, "summary");
+});
+
+await test("the saved message names the build button only where these sites can be built", async () => {
+  assert.equal(serviceBuildOn({}), false);
+  assert.equal(serviceBuildOn({ ENABLE_SERVICE_PACK: "1" }), false, "the interview switch does not turn building on");
+  assert.equal(serviceBuildOn({ ENABLE_SERVICE_BUILD: "1" }), true);
+  const before = process.env.ENABLE_SERVICE_BUILD;
+  process.env.ENABLE_SERVICE_BUILD = "1";
+  try {
+    const { chat } = script([show()], [save]);
+    const i = makeServiceChat(chat, "m");
+    let s = (await i.turn(start(), SAID)).state;
+    s = (await i.turn(s, "yes")).state;
+    assert.equal(last(s), SERVICE_SAVED_BUILD);
+    assert.match(last(s), /Build my site/);
+    assert.ok(isServiceBrief(s.site!.brief));
+  } finally {
+    if (before === undefined) delete process.env.ENABLE_SERVICE_BUILD; else process.env.ENABLE_SERVICE_BUILD = before;
+  }
 });
 
 await test("a question between the review and the yes means the review is shown again", async () => {

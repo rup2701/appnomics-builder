@@ -145,8 +145,15 @@ function localContent(brief: Record<string, unknown>): string {
   ].filter(Boolean).join("\n");
 }
 
+/** A service business keeps its words in its own database, edited in the owner area. A change made in code would never show on the live site. */
+const SERVICE_NOTE = [
+  "This is a service business site with an owner area. The owner changes the content there, and it shows on the site at once: headlines and other words under Page; services, their limits and prices under Services; the questions customers answer, what customers read after sending, and the owner's steps under Form; the business name, area, days and hours, contact details and links under Settings.",
+  "Rules for this site: when the owner asks to change any of that content, set decline to one or two kind sentences that say where in their owner area to change it, and offer wording when they ask for some. Do not set missing, because they can already do it. When only part of the request is content, plan the rest, and add one line to \"changes\" that says where to change the content. Plan look, layout, spacing, color, type and motion changes as usual, and never change content in the instruction.",
+].join("\n");
+
 /** Rules for a restaurant page, so a request for one of its sections is handled as the template's section and never as new code. */
 export function packNoteOf(brief: Record<string, unknown> | null | undefined): string {
+  if (kindOf(brief) === "service-business") return SERVICE_NOTE;
   if (!isLocalBrief(brief)) return "";
   const { missing, scaffold } = localPage(brief!);
   return [
@@ -185,6 +192,10 @@ export function sectionsOf(brief: Record<string, unknown> | null | undefined): s
       "the footer",
     ];
   }
+  if (kindOf(brief) === "service-business") {
+    const own = (Array.isArray(brief?.blocks) ? brief!.blocks : []) as { type?: string; heading?: string }[];
+    return own.map((b) => (b.type === "hero" ? "the hero at the top (headline and button)" : b.type === "footer" ? "the footer" : b.type === "about" ? "about the owner" : `"${b.heading ?? b.type}" (${b.type})`));
+  }
   const blocks = Array.isArray(brief?.blocks) ? (brief!.blocks as { type?: unknown }[]) : [];
   const names = blocks.map((b) => (typeof b?.type === "string" ? SECTION_NAMES[b.type] : undefined)).filter((x): x is string => Boolean(x));
   if (names.length) return names;
@@ -201,7 +212,9 @@ export function pageContentOf(brief: Record<string, unknown> | null | undefined,
     return text.length > max ? text.slice(0, max) + " …" : text;
   }
   const blocks = Array.isArray(brief?.blocks) ? (brief!.blocks as Record<string, unknown>[]) : [];
-  const text = blocks.map((b) => JSON.stringify(b)).join("\n");
+  // A service business keeps its services and about text beside the blocks.
+  const beside = kindOf(brief) === "service-business" ? [{ services: brief!.services }, { about: brief!.about }] : [];
+  const text = [...blocks, ...beside].map((b) => JSON.stringify(b)).join("\n");
   return text.length > max ? text.slice(0, max) + " …" : text;
 }
 

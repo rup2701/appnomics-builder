@@ -272,3 +272,11 @@ export function serviceCard(b: ServiceBriefT) {
     stillToAdd: arr<string>(b.still_to_add).map(String),
   };
 }
+
+export const isServiceBrief = (b: Record<string, unknown> | null | undefined): boolean => (b?.site as { kind?: unknown } | undefined)?.kind === "service-business";
+
+/**
+ * Whether these sites can be built yet. It is its own switch, apart from the interview (ENABLE_SERVICE_PACK), because the worker
+ * learns the pack only from fly deploy: turn it on after that.
+ */
+export const serviceBuildOn = (env: Record<string, string | undefined> = process.env): boolean => env.ENABLE_SERVICE_BUILD === "1";

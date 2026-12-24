@@ -40,7 +40,7 @@ const PANE_ICONS = {
 };
 
 /** The side panel for a website project: the brief as the interview saved it, until the site is built. */
-export default function SitePane({ st, projectId, busy, visible, onBuild, starting, admin = false }: { st: WorkspaceState; projectId: string; busy: boolean; visible: boolean; onBuild: (mode?: "publish") => void; starting: boolean; admin?: boolean }) {
+export default function SitePane({ st, projectId, busy, visible, onBuild, starting, admin = false, serviceBuild = false }: { st: WorkspaceState; projectId: string; busy: boolean; visible: boolean; onBuild: (mode?: "publish") => void; starting: boolean; admin?: boolean; serviceBuild?: boolean }) {
   /** Admins (APP-43) also see the style tile. Once the site is live, everyone also sees it live, in a frame (LiveSiteView). */
   const liveUrl = st.site?.build && st.site.build.stage >= DONE_STAGE && !st.site.build.fake ? st.site.build.url : undefined;
   const [view, setView] = useState<"build" | "live" | "tiles">(liveUrl ? "live" : "build");
@@ -125,7 +125,7 @@ export default function SitePane({ st, projectId, busy, visible, onBuild, starti
             {!running && !finishedForReal && <div className="mt-6">{(publishRetry ? buildButton("Retry publishing", "publish") : buildButton(build.failedStage !== undefined ? "Try again" : buildLabel))}</div>}
             <details className="mt-8 border-t border-foreground/10 pt-4">
               <summary className="cursor-pointer text-sm text-foreground/72">Your brief</summary>
-              <div className="mt-4 space-y-5">{cc ? companyBody(cc) : lc ? localBody(lc, leftOff) : briefBody(c)}</div>
+              <div className="mt-4 space-y-5">{sc ? serviceBody(sc) : cc ? companyBody(cc) : lc ? localBody(lc, leftOff) : briefBody(c)}</div>
             </details>
           </div>
         ) : !c ? (
@@ -135,7 +135,7 @@ export default function SitePane({ st, projectId, busy, visible, onBuild, starti
         ) : (
           <div className="space-y-5" data-testid="brief-card">
             {sc ? serviceBody(sc) : cc ? companyBody(cc) : lc ? localBody(lc, leftOff) : briefBody(c)}
-            {sc ? (
+            {sc && !serviceBuild ? (
               <p className="rounded-xl bg-foreground/[0.04] p-4 text-foreground/80">Building this kind of site is still being finished. Your brief is saved and will be ready when it is.</p>
             ) : (
             <div className="rounded-xl bg-foreground/[0.04] p-4">
