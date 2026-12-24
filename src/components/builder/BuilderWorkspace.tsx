@@ -43,6 +43,8 @@ type Props = {
   kind?: "store" | "site";
   /** RP (ADMIN_EMAILS): also sees the internal design stages, such as the style tile (APP-43). */
   admin?: boolean;
+  /** The service business pack can be built, not only talked through (ENABLE_SERVICE_BUILD, read on the server). */
+  serviceBuild?: boolean;
 };
 
 type StepState = "todo" | "active" | "done";
@@ -356,7 +358,7 @@ function boldText(text: string) {
 
 /* ---------- Workspace ---------- */
 
-export default function BuilderWorkspace({ projectId, initial, homeHref, title, publishNote, kind = "store", admin = false }: Props) {
+export default function BuilderWorkspace({ projectId, initial, homeHref, title, publishNote, kind = "store", admin = false, serviceBuild = false }: Props) {
   const site = kind === "site";
   const [st, setSt] = useState<WorkspaceState>(initial);
   /** Pictures attached to the message being written (live sites only). They are uploaded as soon as they are picked. */
@@ -800,7 +802,7 @@ export default function BuilderWorkspace({ projectId, initial, homeHref, title, 
           </button>
         )}
         {site ? (
-          <SitePane st={st} projectId={projectId} busy={busy} visible={pane === "preview"} onBuild={startBuild} starting={starting} admin={admin} />
+          <SitePane st={st} projectId={projectId} busy={busy} visible={pane === "preview"} onBuild={startBuild} starting={starting} admin={admin} serviceBuild={serviceBuild} />
         ) : (
           <>
         <section aria-label="Store preview" className={`${pane === "preview" ? "flex" : "hidden"} relative min-h-0 flex-col overflow-hidden rounded-3xl border border-foreground/10 bg-white lg:flex`}>

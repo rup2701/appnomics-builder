@@ -76,6 +76,17 @@ console.log("slips ok");
   assert.equal(packNoteOf({ blocks: [] }), "", "other packs get no restaurant note");
 }
 
+// A service business edits its words and prices in its owner area (its own database), so the planner sends the owner there.
+{
+  const { sectionsOf, packNoteOf, pageContentOf } = await import("../src/lib/agents/change-planner");
+  const brief = { site: { name: "Nadia's Kitchen", kind: "service-business" }, services: [{ name: "Weekly meals", price: "$60 per family" }], about: { text: "My grandmother's recipes." },
+    blocks: [{ type: "hero", headline: "Dinner is made." }, { type: "services", heading: "What I cook" }, { type: "about" }, { type: "order", heading: "Order for Sunday" }, { type: "footer" }] };
+  assert.deepEqual(sectionsOf(brief), ["the hero at the top (headline and button)", '"What I cook" (services)', "about the owner", '"Order for Sunday" (order)', "the footer"]);
+  assert.match(packNoteOf(brief), /prices under Services/);
+  assert.match(packNoteOf(brief), /Do not set missing/);
+  assert.match(pageContentOf(brief), /\$60 per family/);
+}
+
 // A design change gets Scout's take and the dials; a wording change does not, even if the model writes them.
 const design = await planChange(async () => ({ input: {
   title: "Faint graph behind the hero", size: "substantial",

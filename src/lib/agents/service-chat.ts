@@ -1,5 +1,5 @@
 import { SERVICE_INTERVIEW_MD } from "@/lib/builder/site-pack.generated";
-import { checkServiceAnswers, makeServiceBrief, serviceReview, wasShown } from "@/lib/builder/service-brief";
+import { checkServiceAnswers, makeServiceBrief, serviceBuildOn, serviceReview, wasShown } from "@/lib/builder/service-brief";
 import { pushMsg } from "@/lib/workspace/state";
 import type { WorkspaceState } from "@/lib/workspace/types";
 import type { Interviewer } from "./interviewer";
@@ -14,8 +14,9 @@ import { attemptShape, MISSED_REPLY, REPLY, replyMessage, toMessages, type Chat 
 
 export const SERVICE_OPENER =
   "Welcome! I'd love to help you get your business off the ground, or growing if it's already running.\n\nWhat do you do for people, or what would you like to do? Include the name if you have one.";
-export const SERVICE_SAVED =
-  "Your brief is saved, and you can read it next to this chat. If anything looks off, tell me and I'll change it.\n\nBuilding this kind of site is still being finished, so there is no build button yet. Your brief will be ready when it is.";
+const SAVED = "Your brief is saved, and you can read it next to this chat. If anything looks off, tell me and I'll change it.";
+export const SERVICE_SAVED = `${SAVED}\n\nBuilding this kind of site is still being finished, so there is no build button yet. Your brief will be ready when it is.`;
+export const SERVICE_SAVED_BUILD = `${SAVED}\n\nWhen it looks right, press **Build my site**. You get the website and your owner area together.`;
 export const SERVICE_FALLBACK = "Sorry, something went wrong on my side. Please send that again.";
 
 const S = (description: string) => ({ type: "string", description });
@@ -185,7 +186,7 @@ export function makeServiceChat(chat: Chat, model: string): Interviewer {
             const shown = pushMsg({ ...s, phase, service: { ...prev.service, draft: review, reviewMsg: s.nextId } }, { kind: "bot", text: `${lead}${serviceReview(review, requested)}` });
             return done(shown);
           }
-          if (save) return done(pushMsg({ ...s, phase: "summary", site: { ...prev.site, brief: draft! } }, { kind: "bot", text: `${requests.length ? `Not possible yet, so I passed it to the Appnomics team: ${requests.map((x) => x.missing).join("; ")}.\n\n` : ""}${SERVICE_SAVED}` }));
+          if (save) return done(pushMsg({ ...s, phase: "summary", site: { ...prev.site, brief: draft! } }, { kind: "bot", text: `${requests.length ? `Not possible yet, so I passed it to the Appnomics team: ${requests.map((x) => x.missing).join("; ")}.\n\n` : ""}${serviceBuildOn() ? SERVICE_SAVED_BUILD : SERVICE_SAVED}` }));
           // A reply sent beside a refused review or save was written before Scout knew: it gets another go instead.
           if (msg && !refused) return done(pushMsg({ ...s, phase }, msg));
           if (r.toolUses.length) {

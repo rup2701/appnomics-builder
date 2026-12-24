@@ -7,6 +7,7 @@ import { loadProject } from "@/lib/projects";
 import type { SiteBuild, WorkspaceState } from "@/lib/workspace/types";
 import { isBuildFailedText } from "@/lib/builder/site-stages";
 import { buildAllowance } from "@/lib/builds";
+import { isServiceBrief, serviceBuildOn } from "@/lib/builder/service-brief";
 import { wakeWorker } from "@/lib/wake-worker";
 
 export const dynamic = "force-dynamic";
@@ -35,8 +36,8 @@ export async function POST(req: Request, ctx: { params: Promise<{ id: string }> 
   if (state.sitePack === "local" && process.env.ENABLE_LOCAL_BUILD !== "1") {
     return NextResponse.json({ error: "Building restaurant sites is not switched on yet. Your brief is saved and will be ready when it is." }, { status: 409 });
   }
-  // The service business pack has an interview and a brief, and no build yet: a build would run it as a waitlist site.
-  if (state.sitePack === "service" || (state.site.brief.site as { kind?: string } | undefined)?.kind === "service-business") {
+  // The service business pack can be talked through before it can be built: an older worker would build it as a waitlist site.
+  if ((state.sitePack === "service" || isServiceBrief(state.site.brief)) && !serviceBuildOn()) {
     return NextResponse.json({ error: "Building this kind of site is still being finished. Your brief is saved and will be ready when it is." }, { status: 409 });
   }
   if (state.sitePack === "company" && process.env.ENABLE_COMPANY_PACK !== "1") {
