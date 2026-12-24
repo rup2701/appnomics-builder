@@ -1,7 +1,7 @@
 "use client";
 
 import { useState, type ReactNode } from "react";
-import { hexesIn, isFullReview, splitItem, type Review, type ReviewSection } from "@/lib/builder/review-card";
+import { hexesIn, isDetail, isFullReview, splitItem, type Review, type ReviewSection } from "@/lib/builder/review-card";
 
 const focusRing = "focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-foreground";
 
@@ -87,7 +87,8 @@ export function ReviewCard({ review, active, onSend }: { review: Review; active:
   const full = isFullReview(review);
   const top = review.sections.filter((s) => TOP.test(s.label));
   const notes = review.sections.filter((s) => NOTES.test(s.label));
-  const rest = review.sections.filter((s) => !TOP.test(s.label) && !NOTES.test(s.label));
+  const rest = review.sections.filter((s) => !TOP.test(s.label) && !NOTES.test(s.label) && !isDetail(s));
+  const details = review.sections.filter(isDetail);
   const headline = top.find((s) => /^headline$/i.test(s.label));
   const sub = top.find((s) => /^subheadline$/i.test(s.label));
   return (
@@ -133,6 +134,16 @@ export function ReviewCard({ review, active, onSend }: { review: Review; active:
             </div>
           ))}
         </div>
+      )}
+      {details.length > 0 && (
+        <details className="border-t border-foreground/10">
+          <summary className={`cursor-pointer px-4 py-3 text-sm text-foreground/75 hover:text-foreground ${focusRing}`}>More details: what I wrote and chose for you</summary>
+          <div className="divide-y divide-foreground/10 border-t border-foreground/10">
+            {details.map((s, i) => (
+              <Row key={`${s.label}-${i}`} s={s} />
+            ))}
+          </div>
+        </details>
       )}
       {full && active && !sent && (
         <div className="flex flex-wrap items-center gap-3 border-t border-foreground/10 px-4 py-3">

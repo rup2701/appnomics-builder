@@ -114,9 +114,11 @@ export type WorkspaceState = {
     draftBriefAt?: string;
   };
   /** Which website pack the interview and build use. Missing means the waitlist pack. */
-  sitePack?: "waitlist" | "showcase" | "saas" | "local" | "company"; // "saas" is the old name of "showcase"
+  sitePack?: "waitlist" | "showcase" | "saas" | "local" | "company" | "service"; // "saas" is the old name of "showcase"
   /** Restaurant projects: what the owner's website gave, kept until the owner confirms it is theirs and the brief is made from it. */
   local?: { url: string; read?: Record<string, unknown>; reads: number; notFound?: string[] };
+  /** Service business projects (service-chat.ts): the brief of the last review Scout showed, that message's id, and what was passed to the team. */
+  service?: { draft?: Record<string, unknown>; reviewMsg?: number; requested?: string[] };
   /** Company projects: the pages read from the company's website (text only), the reader's facts, and the short interview after the read. */
   company?: {
     url: string; snap?: Record<string, unknown>; facts?: Record<string, unknown>; reads: number;

@@ -32,7 +32,8 @@ await test("pack names", () => {
   assert.equal(isLocal("showcase"), false);
   assert.equal(packParam("local"), "local");
   assert.equal(packParam("saas"), "showcase");
-  assert.equal(packParam("waitlist"), undefined);
+  assert.equal(packParam("waitlist"), "waitlist");
+  assert.equal(packParam("nope"), undefined);
   assert.equal(packParam(null), undefined);
 });
 

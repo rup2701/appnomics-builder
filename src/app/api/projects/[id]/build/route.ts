@@ -35,6 +35,10 @@ export async function POST(req: Request, ctx: { params: Promise<{ id: string }> 
   if (state.sitePack === "local" && process.env.ENABLE_LOCAL_BUILD !== "1") {
     return NextResponse.json({ error: "Building restaurant sites is not switched on yet. Your brief is saved and will be ready when it is." }, { status: 409 });
   }
+  // The service business pack has an interview and a brief, and no build yet: a build would run it as a waitlist site.
+  if (state.sitePack === "service" || (state.site.brief.site as { kind?: string } | undefined)?.kind === "service-business") {
+    return NextResponse.json({ error: "Building this kind of site is still being finished. Your brief is saved and will be ready when it is." }, { status: 409 });
+  }
   if (state.sitePack === "company" && process.env.ENABLE_COMPANY_PACK !== "1") {
     return NextResponse.json({ error: "Building company sites is not switched on yet. Your brief is saved and will be ready when it is." }, { status: 409 });
   }

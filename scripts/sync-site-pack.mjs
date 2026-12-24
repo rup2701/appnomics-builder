@@ -27,5 +27,7 @@ const companyLook = JSON.stringify(JSON.parse(await read("company", "specs/look.
 out += `export const COMPANY_LOOK_JSON = ${JSON.stringify(companyLook)};\n`;
 // The company pack's interview guide: Scout holds the company interview from it after the read (company-chat.ts).
 out += `export const COMPANY_INTERVIEW_MD = ${JSON.stringify(await read("company", "interview.md"))};\n`;
+// The service business pack's interview guide (service-chat.ts). Its example briefs stay in the runner: Scout never sees them, so it does not copy them.
+out += `export const SERVICE_INTERVIEW_MD = ${JSON.stringify(await read("service-business", "interview.md"))};\n`;
 await writeFile(path.resolve("src/lib/builder/site-pack.generated.ts"), out);
-console.log(`Synced the site, product-showcase, local-business and company packs from ${runner}`);
+console.log(`Synced the site, product-showcase, local-business, company and service-business packs from ${runner}`);
