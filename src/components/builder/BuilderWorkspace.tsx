@@ -120,8 +120,13 @@ function AgentLabel() {
   );
 }
 
-/** Shown while the model is working on a reply. */
+/** Shown while the model is working on a reply. Writing a review can take most of a minute, so a long wait says so. */
 function Typing() {
+  const [long, setLong] = useState(false);
+  useEffect(() => {
+    const t = setTimeout(() => setLong(true), 10_000);
+    return () => clearTimeout(t);
+  }, []);
   return (
     <div data-testid="typing">
       <AgentLabel />
@@ -131,7 +136,7 @@ function Typing() {
             <span key={i} className="h-1.5 w-1.5 rounded-full bg-foreground/40 motion-safe:animate-bounce" style={{ animationDelay: `${i * 150}ms` }} />
           ))}
         </span>
-        <span>{AGENT_NAME} is thinking…</span>
+        <span aria-live="polite">{long ? `${AGENT_NAME} is still writing. A full review can take up to a minute…` : `${AGENT_NAME} is thinking…`}</span>
       </p>
     </div>
   );

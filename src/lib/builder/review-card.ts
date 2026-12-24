@@ -45,6 +45,9 @@ export function parseReview(text: string): Review | null {
 /** A full review (the one the owner approves), as opposed to a short update of a few lines. */
 export const isFullReview = (r: Review) => r.sections.length >= 5;
 
+/** Sections the card folds under "More details": they explain the review, and the owner can approve without them. */
+export const isDetail = (s: ReviewSection) => /^what i (wrote|chose) for you$/i.test(s.label);
+
 /** "Every pick, every sport (large card): one pass covers…" as a title and the rest, for a list item that has one. */
 export function splitItem(item: string): { title: string | null; rest: string } {
   const i = item.indexOf(": ");

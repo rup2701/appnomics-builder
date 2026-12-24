@@ -153,18 +153,29 @@ export const LocalBusinessBrief = z
   });
 
 export type SiteBriefT = z.infer<typeof SiteBrief>;
-export type SitePack = "waitlist" | "showcase" | "local" | "company";
+export type SitePack = "waitlist" | "showcase" | "local" | "company" | "service";
 
 /** "saas" is the old name of the showcase pack; projects started under it keep working. "local" is the local business pack (a restaurant first). "company" is a small company's site rebuilt from its own website. */
 export const normalizePack = (p?: string | null): SitePack =>
-  p === "showcase" || p === "saas" || p === "product-showcase" ? "showcase" : p === "local" || p === "local-business" ? "local" : p === "company" ? "company" : "waitlist";
+  p === "showcase" || p === "saas" || p === "product-showcase" ? "showcase" : p === "local" || p === "local-business" ? "local" : p === "company" ? "company" : p === "service" || p === "service-business" ? "service" : "waitlist";
 
-/** The value to carry in a link (?pack=...) for a pack other than the waitlist one, or nothing. */
-export const packParam = (p?: string | null): "showcase" | "local" | "company" | undefined => {
+/** The value to carry in a link (?pack=...), or nothing for no pack or an unknown one. The waitlist card names its pack, because a typed idea with none may open another. */
+export const packParam = (p?: string | null): SitePack | undefined => {
   const n = normalizePack(p);
-  return n === "waitlist" ? undefined : n;
+  return n === "waitlist" && p !== "waitlist" ? undefined : n;
 };
+
+/**
+ * The pack a new website starts with. A pack behind a switch that is off becomes the waitlist pack. A typed idea with no card opens the
+ * service business pack where it is switched on (RP, Dec 23: we get the business going, we do not suggest testing it first), unless
+ * the words ask for a waitlist: the Appnomics site's waitlist card sends no pack.
+ */
+export function choosePack(asked: string | null | undefined, idea: string, on: { showcase: boolean; local: boolean; company: boolean; service: boolean }): SitePack {
+  const p = packParam(asked) ?? (/\bwait(ing)?[ -]?list\b/i.test(idea) ? "waitlist" : "service");
+  return p === "waitlist" || on[p] ? p : "waitlist";
+}
 export const isLocal = (p?: string | null) => normalizePack(p) === "local";
+export const isService = (p?: string | null) => normalizePack(p) === "service";
 export const isCompany = (p?: string | null) => normalizePack(p) === "company";
 
 /** What the company brief holds, in short, for the side pane: what was read, what was fixed, what was not found. Never throws. */

@@ -1,6 +1,7 @@
 "use client";
 
 import { briefCard, companyCard, localCard } from "@/lib/builder/site-brief";
+import { serviceCard } from "@/lib/builder/service-brief";
 import { SECTION_LABEL, sectionsOff, type Switchable } from "@/lib/builder/local-edit";
 import { useState } from "react";
 import SiteTimeline from "./SiteTimeline";
@@ -52,6 +53,7 @@ export default function SitePane({ st, projectId, busy, visible, onBuild, starti
   const c = brief ? briefCard(brief) : null;
   const lc = brief && local ? localCard(brief) : null;
   const cc = brief && (brief.site as { kind?: string } | undefined)?.kind === "company" ? companyCard(brief) : null;
+  const sc = brief && (brief.site as { kind?: string } | undefined)?.kind === "service-business" ? serviceCard(brief) : null;
   const leftOff = brief && local ? sectionsOff(brief).map((x) => SECTION_LABEL[x as Switchable]).filter(Boolean) : [];
   const build = st.site?.build;
   const running = st.phase === "build" || st.phase === "verify";
@@ -132,11 +134,15 @@ export default function SitePane({ st, projectId, busy, visible, onBuild, starti
           </p>
         ) : (
           <div className="space-y-5" data-testid="brief-card">
-            {cc ? companyBody(cc) : lc ? localBody(lc, leftOff) : briefBody(c)}
+            {sc ? serviceBody(sc) : cc ? companyBody(cc) : lc ? localBody(lc, leftOff) : briefBody(c)}
+            {sc ? (
+              <p className="rounded-xl bg-foreground/[0.04] p-4 text-foreground/80">Building this kind of site is still being finished. Your brief is saved and will be ready when it is.</p>
+            ) : (
             <div className="rounded-xl bg-foreground/[0.04] p-4">
               <p className="text-foreground/80">When the brief looks right, build the site. It takes {lc ? "about 10 to 15 minutes" : "about 45 minutes"}, and you can close this window while it runs.</p>
               <div className="mt-3">{buildButton(buildLabel)}</div>
             </div>
+            )}
           </div>
         )}
       </div>
@@ -177,6 +183,39 @@ function localBody(c: ReturnType<typeof localCard>, off: string[] = []) {
           <ul className="list-disc space-y-0.5 pl-5">{c.notFound.map((u) => <li key={u}>{u}</li>)}</ul>
         </Part>
       )}
+    </>
+  );
+}
+
+function serviceBody(c: ReturnType<typeof serviceCard>) {
+  const bullets = (xs: string[]) => <ul className="list-disc space-y-0.5 pl-5">{xs.map((x, i) => <li key={i}>{x}</li>)}</ul>;
+  return (
+    <>
+      <div>
+        <p className="text-lg text-foreground">{c.name}{c.workingName ? " (working name)" : ""}</p>
+        {c.oneLiner && <p className="text-foreground/80">{c.oneLiner}</p>}
+      </div>
+      <Part label="What we'll build">{bullets(c.building)}</Part>
+      <Part label="For">{c.audience}</Part>
+      <Part label="Headline">
+        <span className="text-foreground">{c.headline}</span>
+        {c.subheadline && <span className="block text-foreground/80">{c.subheadline}</span>}
+        {c.button && <span className="mt-1 block text-foreground/72">Button: {c.button}</span>}
+      </Part>
+      <Part label="Services">{bullets(c.services)}</Part>
+      {c.area && <Part label="Where">{c.area}</Part>}
+      {c.hours && <Part label="Days and hours">{c.hours}</Part>}
+      {c.about && <Part label="About you">{c.about}</Part>}
+      {c.ways.map((w) => (
+        <Part key={w.one} label={`Each ${w.one}`}>
+          <p>Questions: {w.fields.join(", ")}</p>
+          <p>Steps for you: {w.steps.join(", ")}</p>
+        </Part>
+      ))}
+      {c.direct && <Part label="Main button">{c.direct}</Part>}
+      {c.look && <Part label="Look">{c.look}</Part>}
+      {c.care.length > 0 && <Part label="Handle with care">{bullets(c.care)}</Part>}
+      {c.stillToAdd.length > 0 && <Part label="Still to add">{bullets(c.stillToAdd)}</Part>}
     </>
   );
 }

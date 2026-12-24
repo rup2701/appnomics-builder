@@ -101,7 +101,7 @@ export function replyMessage(
   return { kind: "bot", text, ...(understood ? { understood } : {}), question, ...(parts.length ? { parts } : {}) };
 }
 
-function systemFor(pack: Exclude<SitePack, "local" | "company">) {
+function systemFor(pack: Exclude<SitePack, "local" | "company" | "service">) {
   const showcase = pack === "showcase";
   return `You are the interview agent of an AI app builder. You talk with a founder in plain, friendly words and, at the end, save a brief that the builder uses to build their ${showcase ? "product website" : "waitlist website"}. The builder never sees this conversation, only the brief.
 
@@ -173,8 +173,8 @@ export function makeSiteInterviewer(chat: Chat, model: string): Interviewer {
       let s = pushMsg(prev, { kind: "user", text });
       const saved = prev.site?.brief;
       const pack: SitePack = normalizePack(prev.sitePack);
-      // The restaurant and company packs have flows of their own (interviewer.ts routes them); this is only a guard.
-      if (pack === "local" || pack === "company") return { state: pushMsg(s, { kind: "bot", text: LOCAL_NOT_READY }), usage: { model: "local-not-ready", inputTokens: 0, outputTokens: 0, costUsd: 0 } };
+      // The restaurant, company and service business packs have flows of their own (interviewer.ts routes them); this is only a guard.
+      if (pack === "local" || pack === "company" || pack === "service") return { state: pushMsg(s, { kind: "bot", text: LOCAL_NOT_READY }), usage: { model: "local-not-ready", inputTokens: 0, outputTokens: 0, costUsd: 0 } };
       const SYSTEM = systemFor(pack);
       const system = saved ? `${SYSTEM}\n\n<saved_brief>\n${JSON.stringify(saved)}\n</saved_brief>\nA brief is already saved. If the person asks for a change, apply it and call save_brief again with the full updated brief.` : SYSTEM;
       const convo = toMessages(s);

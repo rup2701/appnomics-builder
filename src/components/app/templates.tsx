@@ -167,6 +167,22 @@ export const SITE_TEMPLATES: Template[] = [
       </div>
     ),
   },
+  {
+    // The service business pack. Coming soon until ENABLE_SERVICE_PACK turns it on; the blank is the kind of business.
+    id: "website-idea",
+    caption: "Start with an idea",
+    text: "I have an idea for a ___ business",
+    soon: true,
+    demos: [{ label: "Jackie's Walks", url: "https://jackies-walks.appnomics.live" }],
+    art: (
+      <div className="flex h-full flex-col justify-center gap-3 bg-lime-50 p-5 text-lime-950 sm:p-8">
+        <span className="font-mono text-[10px]">YOUR IDEA</span>
+        <span className="text-lg leading-tight sm:text-2xl">From an idea<br />to open.</span>
+        <span className="h-2 w-3/4 bg-lime-900/15" />
+        <span className="h-6 w-1/2 rounded bg-lime-800" />
+      </div>
+    ),
+  },
 ];
 
 /** The app itself, for the Mobile app and SaaS pills. Not available yet: shown grayed, not clickable, with no date and no form. A card may still link demos (Joyride, Daily12Mins, InstaDR). */

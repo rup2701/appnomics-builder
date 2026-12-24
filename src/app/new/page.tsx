@@ -6,8 +6,9 @@ import { getUser } from "@/lib/session";
 import { initialState, pushMsg } from "@/lib/workspace/state";
 import { getSiteInterviewer } from "@/lib/agents/interviewer";
 import { hasLinkOrDomain, LOCAL_FIRST_REPLY, LOCAL_OPENER, SHOWCASE_OPENER, SITE_OPENER } from "@/lib/agents/site-interviewer";
-import { normalizePack, type SitePack } from "@/lib/builder/site-brief";
+import { choosePack, packParam, type SitePack } from "@/lib/builder/site-brief";
 import { COMPANY_OPENER } from "@/lib/agents/company-interviewer";
+import { SERVICE_OPENER } from "@/lib/agents/service-chat";
 import { logUsage } from "@/lib/usage";
 import { statusFor, titleFor } from "@/lib/projects";
 import { currentTeamId } from "@/lib/teams";
@@ -16,6 +17,8 @@ import { mayStartProject } from "@/lib/builds";
 export const dynamic = "force-dynamic";
 
 const MIN_SITE_IDEA = 15;
+/** A business name is enough for the service business pack: "jackie's walks" is 14 characters. */
+const MIN_SERVICE_IDEA = 3;
 
 /** Creates a project (from the idea, if there is one) and opens it. */
 export default async function New({ searchParams }: { searchParams: Promise<{ idea?: string; kind?: string; pack?: string }> }) {
@@ -28,14 +31,15 @@ export default async function New({ searchParams }: { searchParams: Promise<{ id
   const localOn = process.env.ENABLE_LOCAL_PACK === "1";
   // The company pack (a small company's site rebuilt from its own website) has its own switch too.
   const companyOn = process.env.ENABLE_COMPANY_PACK === "1";
-  const asked = normalizePack(rawPack);
-  const pack: SitePack = kind !== "site" ? "waitlist" : asked === "showcase" && switchOn ? "showcase" : asked === "local" && localOn ? "local" : asked === "company" && companyOn ? "company" : "waitlist";
+  // The service business pack: what a typed idea with no card opens, where it is switched on.
+  const serviceOn = process.env.ENABLE_SERVICE_PACK === "1";
   const trimmed = (raw ?? "").trim().slice(0, 1000);
+  const pack: SitePack = kind !== "site" ? "waitlist" : choosePack(rawPack, trimmed, { showcase: switchOn, local: localOn, company: companyOn, service: serviceOn });
   // A website idea shorter than this is not enough to start from: Scout opens with its usual first question instead.
-  const longEnough = kind === "site" && trimmed.length < MIN_SITE_IDEA ? "" : trimmed;
+  const longEnough = kind === "site" && trimmed.length < (pack === "service" ? MIN_SERVICE_IDEA : MIN_SITE_IDEA) ? "" : trimmed;
   const idea = longEnough;
   const user = await getUser();
-  if (!user) redirect(`/signin?${new URLSearchParams({ ...(idea ? { idea } : {}), ...(kind === "site" ? { kind } : {}), ...(pack !== "waitlist" ? { pack } : {}) })}`);
+  if (!user) redirect(`/signin?${new URLSearchParams({ ...(idea ? { idea } : {}), ...(kind === "site" ? { kind } : {}), ...(packParam(rawPack) ? { pack } : {}) })}`);
 
   // The project goes into the team chosen in Settings, else the person's own team.
   const teamId = await currentTeamId(user.id);
@@ -82,5 +86,5 @@ function siteStart(pack: SitePack, hasIdea = false) {
   // A start from a sentence opens with that sentence and Scout's answer to it, with no separate welcome message: the welcome message asks
   // the question the sentence already answers. The welcome message is only for a start with no sentence.
   if (hasIdea) return base;
-  return { ...pushMsg(base, { kind: "bot", text: pack === "showcase" ? SHOWCASE_OPENER : pack === "local" ? LOCAL_OPENER : pack === "company" ? COMPANY_OPENER : SITE_OPENER }) };
+  return { ...pushMsg(base, { kind: "bot", text: pack === "showcase" ? SHOWCASE_OPENER : pack === "local" ? LOCAL_OPENER : pack === "company" ? COMPANY_OPENER : pack === "service" ? SERVICE_OPENER : SITE_OPENER }) };
 }

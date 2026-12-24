@@ -17,10 +17,12 @@ const KINDS: { id: Kind; label: string; placeholder: string; icon: ReactNode }[]
 
 const MAX = 1000;
 const MIN_SITE = 15;
+/** With the service business pack on, a business name alone is enough to start from. */
+const MIN_SERVICE = 3;
 const focusRing = "focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-foreground";
 
 /** The prompt and starter cards on Home. Submitting opens /new, which makes the project and starts the conversation. */
-export default function NewProject({ localOn = false, companyOn = false }: { localOn?: boolean; companyOn?: boolean }) {
+export default function NewProject({ localOn = false, companyOn = false, serviceOn = false }: { localOn?: boolean; companyOn?: boolean; serviceOn?: boolean }) {
   const router = useRouter();
   const [kind, setKind] = useState<Kind>("site");
   const [text, setText] = useState("");
@@ -30,10 +32,10 @@ export default function NewProject({ localOn = false, companyOn = false }: { loc
   const boxRef = useRef<HTMLTextAreaElement>(null);
 
   const current = KINDS.find((k) => k.id === kind)!;
-  // The restaurant and company cards stop saying "Coming soon" only where their pack is switched on
-  // (ENABLE_LOCAL_PACK, ENABLE_COMPANY_PACK, read on the server).
+  // The restaurant, company and idea cards stop saying "Coming soon" only where their pack is switched on
+  // (ENABLE_LOCAL_PACK, ENABLE_COMPANY_PACK, ENABLE_SERVICE_PACK, read on the server).
   // Each pill lists cards by id (home-pills.ts), so the same card can sit under more than one pill.
-  const packOn = { local: localOn, company: companyOn } as Partial<Record<string, boolean>>;
+  const packOn = { local: localOn, company: companyOn, service: serviceOn } as Partial<Record<string, boolean>>;
   const groups = PILL_GROUPS[kind].map((g) => ({
     heading: g.heading,
     items: g.items.flatMap(({ id, line }) => {
@@ -44,7 +46,8 @@ export default function NewProject({ localOn = false, companyOn = false }: { loc
   }));
   const isSite = kind !== "store";
   const value = text.trim();
-  const valid = isSite ? value.length >= MIN_SITE && !text.includes("___") : value.length > 0;
+  const min = serviceOn && kind === "site" && !template ? MIN_SERVICE : MIN_SITE;
+  const valid = isSite ? value.length >= min && !text.includes("___") : value.length > 0;
 
   function pickKind(k: Kind) {
     if (k === kind) return;
@@ -56,7 +59,7 @@ export default function NewProject({ localOn = false, companyOn = false }: { loc
 
   function submit() {
     if (!valid) {
-      setStatus(isSite && text.includes("___") ? "Replace the blank with your idea." : isSite ? `Describe your idea in at least ${MIN_SITE} characters.` : "Add a sentence about your idea first.");
+      setStatus(isSite && text.includes("___") ? "Replace the blank with your idea." : isSite ? `Describe your idea in at least ${min} characters.` : "Add a sentence about your idea first.");
       boxRef.current?.focus();
       return;
     }
