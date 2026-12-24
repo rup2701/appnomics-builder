@@ -85,7 +85,8 @@ export function buildFromIdea(idea: string): { config: StoreConfig; lines: strin
   const tone = TONE_RULES.find(([re]) => re.test(text))?.[1];
   const color = pickColor(text);
   const dark = /\b(dark mode|dark theme|moody|dark background)\b/i.test(text);
-  const pickup = /\b(pickup|pick-up|pick up|local delivery|local pickup)\b/i.test(text);
+  const pickup = /\b(pickup|pick-up|pick up|local pickup)\b/i.test(text);
+  const delivery = /\blocal delivery\b/i.test(text);
 
   const config = buildConfig({
     presetId: preset.id,
@@ -97,6 +98,7 @@ export function buildFromIdea(idea: string): { config: StoreConfig; lines: strin
     dark,
     accent: color?.hex,
     pickup,
+    delivery,
   });
 
   const lines = [
@@ -216,8 +218,13 @@ export function applyInstruction(prev: StoreConfig, input: string): { config: St
   // Pickup
   if (/\b(local pickup|pickup|pick-up)\b/.test(rest) && !cfg.pickup) {
     cfg.pickup = true;
-    cfg.trust = trustFor(true);
+    cfg.trust = trustFor(true, cfg.delivery);
     lines.push("Added local pickup.");
+  }
+  if (/\blocal delivery\b/.test(rest) && !cfg.delivery) {
+    cfg.delivery = true;
+    cfg.trust = trustFor(cfg.pickup, true);
+    lines.push("Added local delivery.");
   }
 
   return { config: cfg, lines };

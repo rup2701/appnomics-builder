@@ -33,6 +33,8 @@ export type StoreConfig = {
   products: SampleProduct[];
   trust: TrustItem[];
   pickup: boolean;
+  /** The store brings orders to addresses nearby. Missing on older stores. */
+  delivery?: boolean;
   /** Copy the owner typed. Tone and preset changes never overwrite these. */
   locked: { name: boolean; headline: boolean; subhead: boolean };
 };
@@ -320,11 +322,15 @@ export function subheadFor(p: Preset, tone: ToneId, location: string): string {
   return location ? `A ${p.kind} in ${location}. ${base}` : base;
 }
 
-export function trustFor(pickup: boolean): TrustItem[] {
+export function trustFor(pickup: boolean, delivery = false): TrustItem[] {
   return [
     { title: "Picked with care", body: "Every item is chosen with care." },
     { title: "Easy returns", body: "Changed your mind? Send it back within the return window." },
-    pickup
+    pickup && delivery
+      ? { title: "Pickup or local delivery", body: "Collect your order, or have it brought to you nearby." }
+      : delivery
+      ? { title: "Local delivery", body: "We bring your order to you nearby." }
+      : pickup
       ? { title: "Local pickup", body: "Collect your order near you, no shipping needed." }
       : { title: "Simple shipping", body: "Clear shipping costs shown before you pay." },
     { title: "A real person replies", body: "Questions about an order? Write to us any time." },
@@ -341,6 +347,7 @@ export type BuildOptions = {
   dark?: boolean;
   accent?: string;
   pickup?: boolean;
+  delivery?: boolean;
 };
 
 export function buildConfig(o: BuildOptions): StoreConfig {
@@ -361,8 +368,9 @@ export function buildConfig(o: BuildOptions): StoreConfig {
     cta: p.cta,
     categories: [...p.categories],
     products: p.products.map((x) => ({ ...x })),
-    trust: trustFor(o.pickup ?? false),
+    trust: trustFor(o.pickup ?? false, o.delivery ?? false),
     pickup: o.pickup ?? false,
+    ...(o.delivery ? { delivery: true } : {}),
     locked: { name: Boolean(o.name), headline: false, subhead: false },
   };
 }

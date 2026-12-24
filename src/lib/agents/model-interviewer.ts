@@ -10,6 +10,7 @@ import {
   reopen,
   seedBrief,
   settleAll,
+  waysOf,
   type QId,
   type StoreBrief,
 } from "@/lib/builder/brief";
@@ -39,7 +40,7 @@ const Patch = z.object({
   what: z.string().trim().min(1).max(80).optional(),
   name: z.string().trim().min(1).max(40).nullable().optional(),
   location: z.string().trim().min(1).max(30).nullable().optional(),
-  fulfilment: z.enum(["ship", "pickup", "both"]).optional(),
+  fulfilment: z.union([z.enum(["ship", "pickup", "deliver", "both"]), z.array(z.enum(["ship", "pickup", "deliver"])).min(1)]).optional(),
   pickup_sites: z.number().int().min(1).max(20).optional(),
   style: z.enum(["modern", "contemporary", "antique"]).optional(),
   tone: z.enum(["warm", "refined", "playful"]).optional(),
@@ -89,7 +90,7 @@ const TOOL: Tool = {
           what: { type: "string", description: "What they sell, in a few words." },
           name: { type: ["string", "null"], description: "Store name. null if they asked you to suggest one." },
           location: { type: ["string", "null"], description: "Town. null if online only." },
-          fulfilment: { type: "string", enum: ["ship", "pickup", "both"] },
+          fulfilment: { type: "array", items: { type: "string", enum: ["ship", "pickup", "deliver"] }, description: "Every way orders reach customers, the complete list: ship (by mail or courier), pickup (collected at the store), deliver (the store brings it to addresses nearby)." },
           pickup_sites: { type: "integer", minimum: 1, maximum: 20 },
           style: { type: "string", enum: ["modern", "contemporary", "antique"] },
           tone: { type: "string", enum: ["warm", "refined", "playful"] },
@@ -128,7 +129,7 @@ Rules
 - Record only what the person said. Never guess or fill in a value they did not give. If they say "suggest one" for the name, set name to null. If they say online only, set location to null.
 - A single message may answer several questions. Put every fact they gave in patch.
 - You run the conversation. After recording what they said, choose your next move in next: ask (your own question, in your own words, one at a time), palette (show 2 to 6 accent colors to pick from), choices (offer 2 to 6 short replies to click), or summary (you know enough: show the plan). If the person's message is unclear, say what you need in reply, set intent to unclear and ask again in next.
-- Before the summary you must know what they sell and how orders reach customers (and how many pickup locations, if pickup). Everything else has a sensible default that the summary lists as an assumption, so ask about name, town, look, color or products only when it helps the store, and skip them when the person wants speed. "Build me a modern boutique" may need just one question. Someone who wants to talk can go longer, but keep it to a handful of questions.
+- Before the summary you must know what they sell and how orders reach customers (shipped, pickup in store, local delivery, or any mix of them; and how many pickup locations, if pickup). When you ask, name all three. Everything else has a sensible default that the summary lists as an assumption, so ask about name, town, look, color or products only when it helps the store, and skip them when the person wants speed. "Build me a modern boutique" may need just one question. Someone who wants to talk can go longer, but keep it to a handful of questions.
 - Show a palette when picking a color is easier than describing one (the look matters and they have not named a color), or when they ask for color options. Do not show one every time, and not when they already named a color. Colors must come from the accent list: ${ACCENT_NAMES.join(", ")}.
 - Only ask about things that change how their store is configured. If they ask you a question, answer it in reply, then make your next move.
 - Write in American English (color, center, catalog, favorite).
@@ -198,12 +199,12 @@ export function applyPatch(b: StoreBrief, p: z.infer<typeof Patch>): StoreBrief 
   if (p.fulfilment) {
     n.fulfilment = p.fulfilment;
     settle("fulfilment");
-    if (p.fulfilment === "ship") {
+    if (!waysOf(n).includes("pickup")) {
       n.pickupSites = undefined;
       settle("sites");
     }
   }
-  if (p.pickup_sites && (n.fulfilment === "pickup" || n.fulfilment === "both")) {
+  if (p.pickup_sites && waysOf(n).includes("pickup")) {
     n.pickupSites = p.pickup_sites;
     settle("sites");
   }
