@@ -17,7 +17,10 @@ import { PRESETS, presetById, type PresetId, type StyleId, type ToneId } from ".
 import { STYLE_RULES, TONE_RULES, accentHex, buildFromIdea } from "./interpret";
 import type { StoreConfig } from "./storeConfig";
 
-export type Fulfilment = "ship" | "pickup" | "both";
+/** How an order reaches the customer: sent by mail, collected at the shop, or brought to the door by the shop. */
+export type Way = "ship" | "pickup" | "deliver";
+/** One way or several. "both" is how older projects stored shipping and pickup together. */
+export type Fulfilment = Way | "both" | Way[];
 export type CatalogSource = "shopify" | "photos" | "later";
 export type QId = "what" | "name" | "location" | "fulfilment" | "sites" | "look" | "catalog";
 
@@ -40,6 +43,24 @@ export type StoreBrief = {
   settled: QId[];
 };
 
+const WAYS: Way[] = ["ship", "pickup", "deliver"];
+/** The ways a store gets orders to customers, always in the same order, whatever form they were stored in. */
+export function waysOf(b: Pick<StoreBrief, "fulfilment">): Way[] {
+  const f = b.fulfilment;
+  const picked: Way[] = !f ? [] : f === "both" ? ["ship", "pickup"] : Array.isArray(f) ? f : [f];
+  return WAYS.filter((w) => picked.includes(w));
+}
+const goes = (b: StoreBrief, w: Way) => waysOf(b).includes(w);
+const WAY_WORDS: Record<Way, string> = { ship: "shipped", pickup: "pickup in store", deliver: "local delivery" };
+/** "shipped, pickup in store and local delivery", with a capital first letter. */
+const waysText = (ws: Way[], last = "and") => {
+  const w = ws.map((x) => WAY_WORDS[x]);
+  const t = w.length < 2 ? w.join("") : `${w.slice(0, -1).join(", ")} ${last} ${w[w.length - 1]}`;
+  return t.charAt(0).toUpperCase() + t.slice(1);
+};
+/** Things that spoil: the day they arrive matters as much as the price. */
+const PERISHABLE = /\b(flowers?|florists?|floral|bouquets?|cakes?|baker(y|ies)|baked|bread|pastr(y|ies)|cookies|food|meals?|fruit|vegetables?|produce|cheese|meat|fish|dairy|perishables?)\b/i;
+
 /* ---------- What the runtime can build ---------- */
 
 export type CapStatus = "available" | "partial" | "planned";
@@ -52,6 +73,7 @@ export const CAPABILITIES: Record<string, Capability> = {
   checkout: { id: "checkout", label: "Cart and checkout", status: "partial", note: "Works end to end, but as a simulated checkout." },
   shipping: { id: "shipping", label: "Shipping", status: "partial", note: "A flat estimate, clearly labelled. Real shipping rates are not available yet." },
   pickup: { id: "pickup", label: "In-store pickup checkout", status: "planned", note: "Pickup choice at checkout and a ready-for-pickup confirmation." },
+  delivery: { id: "delivery", label: "Local delivery at checkout", status: "planned", note: "Your delivery area and fee, and a day for the customer to choose." },
   multistock: { id: "multistock", label: "Locations sharing one stock count", status: "planned", note: "One product list and one stock count across your shops." },
   shopify: { id: "shopify", label: "Import from Shopify", status: "planned", note: "Bring over products, photos and descriptions, with a fix-up report." },
   photos: { id: "photos", label: "Catalog from your photos", status: "planned", note: "Drop in product photos and review the drafted products." },
@@ -73,9 +95,10 @@ export const PAGES: { page: string; holds: string }[] = [
 /** Which capabilities a brief needs. */
 export function needsFor(b: StoreBrief): Capability[] {
   const ids = ["look", "storefront", "policies", "checkout", "dashboard", "payments"];
-  if (b.fulfilment === "ship" || b.fulfilment === "both") ids.push("shipping");
-  if (b.fulfilment === "pickup" || b.fulfilment === "both") ids.push("pickup");
-  if ((b.pickupSites ?? 0) > 1) ids.push("multistock");
+  if (goes(b, "ship")) ids.push("shipping");
+  if (goes(b, "pickup")) ids.push("pickup");
+  if (goes(b, "deliver")) ids.push("delivery");
+  if (goes(b, "pickup") && (b.pickupSites ?? 0) > 1) ids.push("multistock");
   if (b.catalog === "shopify") ids.push("shopify");
   if (b.catalog === "photos") ids.push("photos");
   return ids.map((id) => CAPABILITIES[id]);
@@ -85,8 +108,13 @@ export function needsFor(b: StoreBrief): Capability[] {
 export const EDGE_RULES: { id: string; when: (b: StoreBrief) => boolean; text: string }[] = [
   {
     id: "stock-sync",
-    when: (b) => b.fulfilment === "pickup" || b.fulfilment === "both",
+    when: (b) => goes(b, "pickup"),
     text: "If you sell the same pieces in a shop and online, the website and your till can disagree about stock, and a customer could buy something that is already gone. We should decide how to handle that before you go live.",
+  },
+  {
+    id: "perishable",
+    when: (b) => PERISHABLE.test(b.what ?? b.idea),
+    text: "What you sell is best fresh, so the day it arrives matters. Before you go live, decide which days you deliver or have orders ready, how much notice you need, and what is safe to send by mail.",
   },
   {
     id: "demo-mode",
@@ -161,22 +189,25 @@ export const QUESTIONS: Question[] = [
   {
     id: "fulfilment",
     ask: "How will customers get their orders?",
-    how: "Choose one: shipped to them, pickup in your store, or both.",
-    options: ["Shipped", "Pickup in store", "Both"],
+    how: "Shipped by mail, pickup in your store, or delivered nearby by you. More than one is fine, like “pickup and delivery”.",
+    options: ["Shipped", "Pickup in store", "Local delivery", "All three"],
     read: (text) => {
-      const ship = /\b(ship\w*|deliver\w*|mail\w*|post)\b/i.test(text);
-      const pick = /\b(pick\s?-?up|collect\w*|in[- ]store|in[- ]shop|local)\b/i.test(text);
-      if (/\bboth\b/i.test(text) || (ship && pick)) return { patch: { fulfilment: "both" }, echo: "Both: shipping and in-store pickup." };
-      if (pick) return { patch: { fulfilment: "pickup" }, echo: "In-store pickup." };
-      if (ship) return { patch: { fulfilment: "ship" }, echo: "Shipping." };
-      return { retry: "I didn't catch that. Is it shipped, pickup in store, or both?" };
+      const ship = /\b(ship\w*|mail\w*|post|courier)\b/i.test(text);
+      // "Delivered by mail" is shipping, not the shop's own delivery.
+      const deliver = /\bdeliver\w*\b/i.test(text) && !/\bdeliver\w*\s+(by|via|through|with)\s+(the\s+)?(mail|post|courier)\b/i.test(text);
+      const pick = /\b(pick\s?-?up|collect\w*|in[- ]store|in[- ]shop)\b/i.test(text) || (/\blocal\b/i.test(text) && !deliver);
+      let ways = WAYS.filter((w) => ({ ship, pickup: pick, deliver })[w]);
+      if (/\ball (of them|three|3)\b/i.test(text)) ways = WAYS;
+      else if (!ways.length && /\bboth\b/i.test(text)) ways = ["ship", "pickup"];
+      if (ways.length) return { patch: { fulfilment: ways.length === 1 ? ways[0] : ways }, echo: `${waysText(ways)}.` };
+      return { retry: "I didn't catch that. Is it shipped, pickup in store, local delivery, or more than one?" };
     },
   },
   {
     id: "sites",
     ask: "How many pickup locations?",
     how: "A number, like 1 or 2.",
-    applies: (b) => b.fulfilment === "pickup" || b.fulfilment === "both",
+    applies: (b) => goes(b, "pickup"),
     read: (text) => {
       const m = text.match(/\b(\d{1,2})\b/);
       const w = Object.keys(WORD_NUM).find((k) => new RegExp(`\\b${k}\\b`, "i").test(text));
@@ -283,7 +314,8 @@ export function briefToIdea(b: StoreBrief): string {
   if (b.location) parts.push(`in ${b.location}`);
   if (b.style) parts.push(b.style);
   if (b.tone) parts.push(b.tone);
-  if (b.fulfilment === "pickup" || b.fulfilment === "both") parts.push("local pickup");
+  if (goes(b, "pickup")) parts.push("local pickup");
+  if (goes(b, "deliver")) parts.push("local delivery");
   return parts.join(" ");
 }
 
@@ -293,7 +325,7 @@ export function briefToIdea(b: StoreBrief): string {
 export function missingRequired(b: StoreBrief): QId | null {
   if (!b.what) return "what";
   if (!b.fulfilment) return "fulfilment";
-  if ((b.fulfilment === "pickup" || b.fulfilment === "both") && !b.pickupSites) return "sites";
+  if (goes(b, "pickup") && !b.pickupSites) return "sites";
   return null;
 }
 
@@ -310,8 +342,8 @@ export function recapItems(b: StoreBrief): { label: string; value: string }[] {
   if (b.name) out.push({ label: "Name", value: b.name });
   if (b.settled.includes("location")) out.push({ label: "Town", value: b.location || "Online only" });
   if (b.fulfilment) {
-    const f = b.fulfilment === "ship" ? "Shipped" : b.fulfilment === "pickup" ? "Pickup in store" : "Shipped or pickup";
-    const n = b.pickupSites ? ` (${b.pickupSites} pickup ${b.pickupSites === 1 ? "location" : "locations"})` : "";
+    const f = waysText(waysOf(b), "or");
+    const n = goes(b, "pickup") && b.pickupSites ? ` (${b.pickupSites} pickup ${b.pickupSites === 1 ? "location" : "locations"})` : "";
     out.push({ label: "Orders", value: f + n });
   }
   const look = [b.style, b.tone && `${b.tone} tone`, b.accent && `${b.accent} accent`, b.dark && "dark"].filter(Boolean).join(", ");
@@ -356,7 +388,7 @@ export function summarizeBrief(b: StoreBrief): BriefSummary {
     "A cart and a simulated checkout.",
     "Returns, Help and Contact pages.",
   ];
-  if (b.fulfilment === "ship" || b.fulfilment === "both") build.push("Shipping with a flat, clearly labelled estimate.");
+  if (goes(b, "ship")) build.push("Shipping with a flat, clearly labelled estimate.");
 
   const notYet = caps
     .filter((c) => c.status === "planned")
@@ -365,13 +397,14 @@ export function summarizeBrief(b: StoreBrief): BriefSummary {
   const assume: string[] = ["Prices are in US dollars.", "Products are samples until you add yours.", "The returns policy is sample wording until you confirm it."];
   if (!b.name) assume.push(`The name “${cfg.name}” is a placeholder you can change.`);
   if (!b.fulfilment) assume.push("Orders are shipped.");
-  if ((b.pickupSites ?? 0) > 1) assume.push("Your locations share one product list and one stock count.");
+  if (goes(b, "pickup") && (b.pickupSites ?? 0) > 1) assume.push("Your locations share one product list and one stock count.");
   if (!b.style) assume.push(`The ${cfg.style} look is my suggestion.`);
 
   const need: string[] = ["Your returns and exchange policy."];
   if (b.catalog === "shopify") need.unshift("Your Shopify export file.");
   if (b.catalog === "photos") need.unshift("Your product photos.");
-  if (b.fulfilment === "pickup" || b.fulfilment === "both") need.push("Each pickup location's address and hours.");
+  if (goes(b, "pickup")) need.push("Each pickup location's address and hours.");
+  if (goes(b, "deliver")) need.push("Where you deliver, on which days, and what you charge for it.");
   need.push("Your payment account, once payments open.");
 
   return {

@@ -271,6 +271,7 @@ export function shopifyToStoreBrief(cat: ShopifyCatalog, consent: Consent): { br
     fixups,
     assumptions: [
       isTest ? `Private test by ${who}: built from the public store to show the owner. Not published or shown to anyone else until the owner agrees.` : `Imported on the owner's confirmation (${who}).`,
+      "Orders are set to shipping, because the import cannot tell whether the store also offers pickup or delivers nearby. Ask the owner.",
       "Shipping amounts are the pack's labeled estimates until the owner sets their own.",
       "The first eight products are shown on the home page. The owner can change this.",
       ...cat.warnings,
