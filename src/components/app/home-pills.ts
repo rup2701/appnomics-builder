@@ -25,13 +25,13 @@ export const PILL_GROUPS: Record<Pill, PillGroup[]> = {
   site: [
     {
       items: [
+        { id: "website-idea", line: IDEA_LINE },
         { id: "website-mvp", line: WAITLIST_LINE },
         { id: "website-saas" },
         { id: "website-company", line: COMPANY_LINE },
         { id: "website-restaurant" },
         { id: "website-consulting", line: CONSULTING_LINE },
         { id: "website-portfolio" },
-        { id: "website-idea", line: IDEA_LINE },
       ],
     },
   ],

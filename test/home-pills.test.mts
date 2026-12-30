@@ -33,7 +33,7 @@ assert.deepEqual(ids("saas"), [["Launch page", ["website-saas", "website-mvp"]],
 assert.ok(PILL_GROUPS.site[0].items.some((i) => i.id === "website-mvp") && PILL_GROUPS.site[0].items.some((i) => i.id === "website-saas"), "Website keeps both");
 // The idea card opens the service business pack, sits under Website, and is Coming soon until ENABLE_SERVICE_PACK turns it on.
 assert.deepEqual(handoff("site", "website-idea"), { kind: "site", pack: "service" });
-assert.ok(PILL_GROUPS.site[0].items.some((i) => i.id === "website-idea"), "Website lists the idea card");
+assert.equal(PILL_GROUPS.site[0].items[0].id, "website-idea", "Website lists the idea card first");
 assert.ok(TEMPLATES_BY_ID["website-idea"].soon, "idea card is Coming soon by default");
 assert.equal(TEMPLATES_BY_ID["website-idea"].demos?.length, 1, "idea card links the first site");
 
